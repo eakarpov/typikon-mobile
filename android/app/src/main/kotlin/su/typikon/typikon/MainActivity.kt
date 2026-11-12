@@ -26,7 +26,15 @@ class MainActivity: FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler {
                 call, result ->
-            if (call.method == "diagnoseHttps") {
+            if (call.method == "getAppVersion") {
+                try {
+                    @Suppress("DEPRECATION")
+                    val info = packageManager.getPackageInfo(packageName, 0)
+                    result.success(info.versionName)
+                } catch (error: Exception) {
+                    result.error("UNAVAILABLE", "Cannot read app version.", null)
+                }
+            } else if (call.method == "diagnoseHttps") {
                 // Public endpoint only, using normal certificate/hostname checks.
                 Thread {
                     var connection: HttpsURLConnection? = null

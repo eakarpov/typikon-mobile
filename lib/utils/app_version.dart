@@ -1,8 +1,26 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
 
 import 'package:typikon/api/constants.dart';
 import 'package:typikon/dto/version.dart';
 import 'package:typikon/version.dart';
+
+const fallbackInstalledVersion = '$majorVersion.$minorVersion.$patchVersion';
+
+/// Android metadata comes from pubspec.yaml, including --build-name overrides.
+Future<String> installedVersionLabel() async {
+  try {
+    final version = await const MethodChannel(
+      'su.typikon.typikon/utils',
+    ).invokeMethod<String>('getAppVersion');
+    if (version != null && version.isNotEmpty) return version;
+  } on MissingPluginException {
+    // Other platforms retain the source version, checked against pubspec.
+  } on PlatformException {
+    // The drawer remains available if package metadata cannot be read.
+  }
+  return fallbackInstalledVersion;
+}
 
 /// Есть ли на сервере версия новее установленной.
 ///

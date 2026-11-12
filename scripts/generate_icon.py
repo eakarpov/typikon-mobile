@@ -60,6 +60,9 @@ def main():
     icon.alpha_composite(layer)
     icon = icon.convert('RGB')
     icon.save(OUT / 'app-icon.png')
+    # Separate store-listing artwork: square, at most 512 px and below 1 MB.
+    icon.resize((512, 512), Image.Resampling.LANCZOS).save(
+        OUT / 'store-icon-512.png', optimize=True)
     icon.save(ROOT / 'assets/logo.png')
     icon.save(ROOT / 'android/app/src/main/ic_launcher.png')
     foreground = Image.new('RGBA', (1024, 1024))

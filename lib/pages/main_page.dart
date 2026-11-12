@@ -1,6 +1,5 @@
 import 'package:typikon/apiMapper/version.dart';
 import 'package:typikon/dto/version.dart';
-import 'package:typikon/version.dart';
 import 'package:typikon/utils/app_version.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -49,6 +48,7 @@ class _MainPageState extends State<MainPage>
     with SingleTickerProviderStateMixin, RouteAware, WidgetsBindingObserver, SelectedDay {
   late Future<MainPageData> data;
   late Future<Version> version;
+  late final Future<String> installedVersion = installedVersionLabel();
 
   /// Что ответил сервер. Нужен ящику: пункт «Обновить приложение» показывается
   /// тому, кто предложение пропустил, — а адрес выпуска называет сервер, и до
@@ -563,7 +563,12 @@ class _MainPageState extends State<MainPage>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Типикон ($majorVersion.$minorVersion.0)'),
+                      FutureBuilder<String>(
+                        future: installedVersion,
+                        builder: (_, snapshot) => Text(
+                          'Типикон (${snapshot.data ?? fallbackInstalledVersion})',
+                        ),
+                      ),
                       // IconButton, а не GestureDetector поверх иконки: у того
                       // зона нажатия ровно по глифу (24 точки при положенных 48)
                       // и нет ни отклика на нажатие, ни имени для чтеца экрана.

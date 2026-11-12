@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:typikon/api/constants.dart';
 import 'package:typikon/dto/version.dart';
@@ -12,14 +13,52 @@ import 'package:typikon/version.dart';
 // который полгода сидит на старом.
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  group('версия установленного приложения', () {
+    const channel = MethodChannel('su.typikon.typikon/utils');
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+    test(
+      'шторка показывает фактическую версию, включая build-name override',
+      () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              expect(call.method, 'getAppVersion');
+              return '2.4.1';
+            });
+        expect(await installedVersionLabel(), '2.4.1');
+      },
+    );
+    test(
+      'без нативного метода сохраняется полная версия из исходников',
+      () async {
+        expect(await installedVersionLabel(), fallbackInstalledVersion);
+        expect(
+          fallbackInstalledVersion,
+          '$majorVersion.$minorVersion.$patchVersion',
+        );
+      },
+    );
+    test('сбой чтения метаданных не ломает шторку', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (_) async {
+            throw PlatformException(code: 'UNAVAILABLE');
+          });
+      expect(await installedVersionLabel(), fallbackInstalledVersion);
+    });
+  });
   test("номер в коде сходится с номером сборки", () {
     // Одно и то же число записано дважды: в pubspec его читают Android и iOS,
     // в version.dart — сверка с сервером. Разъехавшись, они не сломают ничего
     // заметного: копия будет предлагать обновиться сама на себя или молчать о
     // настоящем обновлении.
     final pubspec = File("pubspec.yaml").readAsStringSync();
-    final line = RegExp(r"^version:\s*(\d+)\.(\d+)\.(\d+)", multiLine: true)
-        .firstMatch(pubspec);
+    final line = RegExp(
+      r"^version:\s*(\d+)\.(\d+)\.(\d+)",
+      multiLine: true,
+    ).firstMatch(pubspec);
 
     expect(line, isNotNull, reason: "в pubspec.yaml нет строки version");
     expect(int.parse(line!.group(1)!), majorVersion);
@@ -33,9 +72,10 @@ void main() {
     // приложения среди клиентов первой версии API и решает, можно ли её
     // закрывать: разъехавшись, он припишет запросы не тому выпуску, и молча.
     final pubspec = File("pubspec.yaml").readAsStringSync();
-    final version = RegExp(r"^version:\s*(\S+)", multiLine: true)
-        .firstMatch(pubspec)!
-        .group(1);
+    final version = RegExp(
+      r"^version:\s*(\S+)",
+      multiLine: true,
+    ).firstMatch(pubspec)!.group(1);
 
     expect(appVersion, version);
   });
@@ -60,18 +100,27 @@ void main() {
     test("старший номер решает, а не набор чисел", () {
       // 1.9 против установленной 2.0: минор девять больше нуля, и сравнение
       // чисел порознь объявило бы обновлением откат назад.
-      expect(isUpdateAvailable(remote(majorVersion - 1, minorVersion + 9)), isFalse);
+      expect(
+        isUpdateAvailable(remote(majorVersion - 1, minorVersion + 9)),
+        isFalse,
+      );
       expect(isUpdateAvailable(remote(majorVersion + 1, 0)), isTrue);
     });
 
     test("своя же версия обновлением не считается", () {
-      expect(isUpdateAvailable(remote(majorVersion, minorVersion, patchVersion)), isFalse);
+      expect(
+        isUpdateAvailable(remote(majorVersion, minorVersion, patchVersion)),
+        isFalse,
+      );
     });
 
     test("патч замечается, когда старшие равны", () {
       // Патчей мы пока не выпускаем, но ручка их отдаёт: заметить 2.0.1 копия
       // должна с первого же такого выпуска, а не после правки сравнения.
-      expect(isUpdateAvailable(remote(majorVersion, minorVersion, patchVersion + 1)), isTrue);
+      expect(
+        isUpdateAvailable(remote(majorVersion, minorVersion, patchVersion + 1)),
+        isTrue,
+      );
     });
 
     test("молчание сервера о патче не считается откатом", () {
@@ -85,21 +134,33 @@ void main() {
       // Переезд домена: старая копия узнает новый адрес выпуска от сервера, а
       // не склеит его из собственной константы.
       expect(
-        updateUrl(const Version(major: 3, minor: 0, download: "https://typikon.info/app/app.apk")),
+        updateUrl(
+          const Version(
+            major: 3,
+            minor: 0,
+            download: "https://typikon.info/app/app.apk",
+          ),
+        ),
         "https://typikon.info/app/app.apk",
       );
     });
 
     test("не назвал — остаётся свой прежний", () {
       // Так отвечает первая версия API старым копиям.
-      expect(updateUrl(const Version(major: 3, minor: 0)), endsWith("/app/app.apk"));
+      expect(
+        updateUrl(const Version(major: 3, minor: 0)),
+        endsWith("/app/app.apk"),
+      );
     });
   });
 
   group("разбор ответа", () {
     test("тройка и адрес читаются", () {
       final version = Version.fromJson({
-        "version": "2.1.3", "major": 2, "minor": 1, "patch": 3,
+        "version": "2.1.3",
+        "major": 2,
+        "minor": 1,
+        "patch": 3,
         "download": "https://www.typikon.su/app/app.apk",
       });
 
@@ -139,13 +200,19 @@ void main() {
     test("о следующей версии говорим снова", () async {
       await claimUpdateNotification(newer);
       expect(
-        await claimUpdateNotification(const Version(major: majorVersion + 2, minor: 0)),
+        await claimUpdateNotification(
+          const Version(major: majorVersion + 2, minor: 0),
+        ),
         isTrue,
       );
     });
 
     test("обновления нет — молчим и ничего не запоминаем", () async {
-      const same = Version(major: majorVersion, minor: minorVersion, patch: patchVersion);
+      const same = Version(
+        major: majorVersion,
+        minor: minorVersion,
+        patch: patchVersion,
+      );
       expect(await claimUpdateNotification(same), isFalse);
 
       final prefs = await SharedPreferences.getInstance();
