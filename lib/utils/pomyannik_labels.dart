@@ -9,14 +9,31 @@ import '../dto/pomyannik.dart';
 // меняться они не должны от того, что здесь переписали слово.
 
 const List<String> _months = [
-  "", "января", "февраля", "марта", "апреля", "мая", "июня",
-  "июля", "августа", "сентября", "октября", "ноября", "декабря",
+  "",
+  "января",
+  "февраля",
+  "марта",
+  "апреля",
+  "мая",
+  "июня",
+  "июля",
+  "августа",
+  "сентября",
+  "октября",
+  "ноября",
+  "декабря",
 ];
 
 // Именительный падеж: день стоит в перечне сам по себе — «11 сентября,
 // пятница», — а не после предлога.
 const List<String> _weekdays = [
-  "понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье",
+  "понедельник",
+  "вторник",
+  "среда",
+  "четверг",
+  "пятница",
+  "суббота",
+  "воскресенье",
 ];
 
 final RegExp _isoDate = RegExp(r"^(\d{4})-(\d{2})-(\d{2})$");
@@ -24,7 +41,16 @@ final RegExp _isoDate = RegExp(r"^(\d{4})-(\d{2})-(\d{2})$");
 /// «12 марта 2019». Год опускается, когда он и так понятен из соседства.
 String humanDate(String? iso, {bool withYear = true}) {
   final match = _isoDate.firstMatch(iso ?? "");
-  if (match == null) return "";
+  if (match == null) {
+    if (RegExp(r'^\d{4}$').hasMatch(iso ?? '')) return '$iso г.';
+    final partial = RegExp(r'^--(\d{2})-(\d{2})$').firstMatch(iso ?? '');
+    if (partial != null) {
+      final month = int.parse(partial[1]!);
+      if (month >= 1 && month <= 12)
+        return '${int.parse(partial[2]!)} ${_months[month]}';
+    }
+    return '';
+  }
 
   final day = int.parse(match.group(3)!);
   final month = int.parse(match.group(2)!);
@@ -67,8 +93,8 @@ String inDays(int days) {
   final word = teen >= 11 && teen <= 14
       ? "дней"
       : last == 1
-          ? "день"
-          : (last >= 2 && last <= 4 ? "дня" : "дней");
+      ? "день"
+      : (last >= 2 && last <= 4 ? "дня" : "дней");
 
   return "через $days $word";
 }
@@ -130,8 +156,10 @@ bool _isLetter(int rune) =>
 ///
 /// Пока словарь не пришёл, чина не будет вовсе, и это верно: лучше без чина,
 /// чем с чужим.
-String rankLabel(Vocabulary vocabulary, Person person) =>
-    vocabulary.rank(person.rank)?.formFor(person.sex).label ?? "";
+String rankLabel(Vocabulary vocabulary, Person person) => person.activeRanks
+    .map((r) => vocabulary.rank(r)?.formFor(person.sex).label ?? "")
+    .where((s) => s.isNotEmpty)
+    .join(" ");
 
 /// Он же в родительном падеже гражданкой — так чин читается вслух.
 String rankGenitive(Vocabulary vocabulary, NoteName name) =>

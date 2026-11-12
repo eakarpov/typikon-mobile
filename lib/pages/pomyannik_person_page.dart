@@ -34,7 +34,8 @@ class PomyannikPersonPage extends StatefulWidget {
   State<PomyannikPersonPage> createState() => _PomyannikPersonPageState();
 }
 
-class _PomyannikPersonPageState extends State<PomyannikPersonPage> with WidgetsBindingObserver {
+class _PomyannikPersonPageState extends State<PomyannikPersonPage>
+    with WidgetsBindingObserver {
   late Future<PersonCard> card;
   PersonCard? _loaded;
 
@@ -67,9 +68,11 @@ class _PomyannikPersonPageState extends State<PomyannikPersonPage> with WidgetsB
 
   void _load() {
     card = getPerson(widget.id);
-    card.then((value) {
-      if (mounted) setState(() => _loaded = value);
-    }).catchError((Object _) {});
+    card
+        .then((value) {
+          if (mounted) setState(() => _loaded = value);
+        })
+        .catchError((Object _) {});
   }
 
   Future<void> _loadVocabulary() async {
@@ -83,7 +86,8 @@ class _PomyannikPersonPageState extends State<PomyannikPersonPage> with WidgetsB
     final saved = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (context) => _EditPerson(person: person, vocabulary: _vocabulary),
+        builder: (context) =>
+            _EditPerson(person: person, vocabulary: _vocabulary),
       ),
     );
     if (saved == true && mounted) {
@@ -100,11 +104,22 @@ class _PomyannikPersonPageState extends State<PomyannikPersonPage> with WidgetsB
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text("Убрать имя?", style: TextStyle(fontFamily: "OldStandard")),
-        content: Text("${person.display} — из помянника. Отменить это будет нечем."),
+        title: const Text(
+          "Убрать имя?",
+          style: TextStyle(fontFamily: "OldStandard"),
+        ),
+        content: Text(
+          "${person.display} — из помянника. Запись будет перенесена в корзину, откуда её можно восстановить.",
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Отмена")),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text("Убрать")),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Отмена"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Убрать"),
+          ),
         ],
       ),
     );
@@ -115,8 +130,9 @@ class _PomyannikPersonPageState extends State<PomyannikPersonPage> with WidgetsB
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(failureMessage(e, "имя не убрано"))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failureMessage(e, "имя не убрано"))),
+      );
     }
   }
 
@@ -140,7 +156,10 @@ class _PomyannikPersonPageState extends State<PomyannikPersonPage> with WidgetsB
           leading: const BackButton(),
           // Имени в заголовке нет нарочно: список недавних экранов — не то место,
           // где имени из чужого помянника стоит показываться через плечо.
-          title: const Text("Помянник", style: TextStyle(fontFamily: "OldStandard")),
+          title: const Text(
+            "Помянник",
+            style: TextStyle(fontFamily: "OldStandard"),
+          ),
           actions: [
             if (_loaded != null) ...[
               IconButton(
@@ -163,7 +182,8 @@ class _PomyannikPersonPageState extends State<PomyannikPersonPage> with WidgetsB
             builder: (context, future) {
               if (future.error is SessionExpiredException) {
                 return const SignInNeeded(
-                  message: "Помянник хранится при вашей учётной записи и виден только вам.",
+                  message:
+                      "Помянник хранится при вашей учётной записи и виден только вам.",
                 );
               }
               if (future.hasError) {
@@ -173,7 +193,8 @@ class _PomyannikPersonPageState extends State<PomyannikPersonPage> with WidgetsB
                   onRetry: () => setState(_load),
                 );
               }
-              if (!future.hasData) return const Center(child: CircularProgressIndicator());
+              if (!future.hasData)
+                return const Center(child: CircularProgressIndicator());
 
               return _Card(
                 card: future.data!,
@@ -190,7 +211,11 @@ class _PomyannikPersonPageState extends State<PomyannikPersonPage> with WidgetsB
 }
 
 class _Card extends StatelessWidget {
-  const _Card({required this.card, required this.vocabulary, required this.onReminderChanged});
+  const _Card({
+    required this.card,
+    required this.vocabulary,
+    required this.onReminderChanged,
+  });
 
   final PersonCard card;
   final Vocabulary vocabulary;
@@ -218,7 +243,10 @@ class _Card extends StatelessWidget {
             children: [
               Text(
                 person.display,
-                style: const TextStyle(fontFamily: "OldStandard", fontSize: 20.0),
+                style: const TextStyle(
+                  fontFamily: "OldStandard",
+                  fontSize: 20.0,
+                ),
               ),
               if (about.isNotEmpty)
                 Padding(
@@ -230,7 +258,9 @@ class _Card extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 6.0),
                   child: Text(
                     "новопреставленный",
-                    style: small?.copyWith(color: Theme.of(context).colorScheme.primary),
+                    style: small?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
                   ),
                 ),
             ],
@@ -241,7 +271,8 @@ class _Card extends StatelessWidget {
           _FactLine("Третий день", humanDate(memorial.third)),
           _FactLine("Девятый день", humanDate(memorial.ninth)),
           _FactLine("Сороковой день", humanDate(memorial.fortieth)),
-          if (memorial.years > 0) _FactLine("Со дня преставления", years(memorial.years)),
+          if (memorial.years > 0)
+            _FactLine("Со дня преставления", years(memorial.years)),
           Padding(
             padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 0.0),
             child: Text(
@@ -261,7 +292,9 @@ class _Card extends StatelessWidget {
           _FactLine("Оканчивается", humanDate(sorokoust.to)),
           _FactLine(
             sorokoust.done ? "Окончен" : "Идёт",
-            sorokoust.done ? "" : "день ${sorokoust.passed} из 40, осталось ${sorokoust.left}",
+            sorokoust.done
+                ? ""
+                : "день ${sorokoust.passed} из 40, осталось ${sorokoust.left}",
           ),
           if ((person.sorokoust?.where ?? "").isNotEmpty)
             _FactLine("Где", person.sorokoust!.where!),
@@ -273,9 +306,12 @@ class _Card extends StatelessWidget {
             (person.died ?? "").isNotEmpty ||
             person.nameDay != null) ...[
           const DossierSection(title: "Даты"),
-          if ((person.born ?? "").isNotEmpty) _FactLine("Рождение", humanDate(person.born)),
-          if ((person.baptized ?? "").isNotEmpty) _FactLine("Крещение", humanDate(person.baptized)),
-          if ((person.died ?? "").isNotEmpty) _FactLine("Преставление", humanDate(person.died)),
+          if ((person.born ?? "").isNotEmpty)
+            _FactLine("Рождение", humanDate(person.born)),
+          if ((person.baptized ?? "").isNotEmpty)
+            _FactLine("Крещение", humanDate(person.baptized)),
+          if ((person.died ?? "").isNotEmpty)
+            _FactLine("Преставление", humanDate(person.died)),
           if (person.nameDay != null) _NameDay(nameDay: person.nameDay!),
         ],
         // Именины считаются от дня рождения: ближайшая память после него. Без
@@ -340,10 +376,14 @@ class _PersonReminderState extends State<_PersonReminder> {
     // отметка стояла бы, а сказать было бы нечем.
     if (value && _remindersOn && !await ensureNotificationPermission()) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text("Без разрешения на уведомления напомнить нечем. "
-            "Его можно дать в настройках системы."),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Без разрешения на уведомления напомнить нечем. "
+            "Его можно дать в настройках системы.",
+          ),
+        ),
+      );
       return;
     }
     await setPersonNotified(widget.person.id, value);
@@ -361,10 +401,12 @@ class _PersonReminderState extends State<_PersonReminder> {
     // не делает, хуже отсутствующей.
     final String subtitle;
     if (!_remindersOn) {
-      subtitle = "Напоминания помянника выключены в настройках — пока их не включить, "
+      subtitle =
+          "Напоминания помянника выключены в настройках — пока их не включить, "
           "отметка ничего не даст.";
     } else if (nothingToSay) {
-      subtitle = "В карточке нет ни дня рождения, ни именин — напоминать пока не о чем.";
+      subtitle =
+          "В карточке нет ни дня рождения, ни именин — напоминать пока не о чем.";
     } else {
       subtitle = "Утром того дня, как и о поминальных днях.";
     }
@@ -392,9 +434,12 @@ class _NameDay extends StatelessWidget {
     final when = nameDay.movable
         ? "переходящая память"
         : (nameDay.month != null && nameDay.day != null
-            ? humanDate("2000-${nameDay.month.toString().padLeft(2, "0")}-"
-                "${nameDay.day.toString().padLeft(2, "0")}", withYear: false)
-            : "");
+              ? humanDate(
+                  "2000-${nameDay.month.toString().padLeft(2, "0")}-"
+                  "${nameDay.day.toString().padLeft(2, "0")}",
+                  withYear: false,
+                )
+              : "");
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 4.0),
@@ -404,7 +449,10 @@ class _NameDay extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text("Именины", style: TextStyle(fontFamily: "OldStandard")),
+              const Text(
+                "Именины",
+                style: TextStyle(fontFamily: "OldStandard"),
+              ),
               Text(when, style: const TextStyle(fontFamily: "OldStandard")),
             ],
           ),
@@ -412,8 +460,11 @@ class _NameDay extends StatelessWidget {
             [
               // «Посчитано нами» и «названо человеком» — разные вещи: у первого
               // мы могли и промахнуться, у второго спрашивать нечего.
-              nameDay.source == "manual" ? "названы вами" : "посчитаны по дню рождения и святцам",
-              if (nameDay.style == "old" && !nameDay.movable) "число месяцесловное",
+              nameDay.source == "manual"
+                  ? "названы вами"
+                  : "посчитаны по дню рождения и святцам",
+              if (nameDay.style == "old" && !nameDay.movable)
+                "число месяцесловное",
             ].join(", "),
             style: small,
           ),
@@ -422,7 +473,6 @@ class _NameDay extends StatelessWidget {
     );
   }
 }
-
 
 /// Строка «имя — значение»: не то же, что DossierLine, где пояснение стоит под
 /// именем. Здесь два столбца, и сводить их в один виджет значило бы склеивать
@@ -435,17 +485,19 @@ class _FactLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 4.0),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Flexible(child: Text(title, style: const TextStyle(fontFamily: "OldStandard"))),
-            const SizedBox(width: 12.0),
-            Text(value, style: const TextStyle(fontFamily: "OldStandard")),
-          ],
+    padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 4.0),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Flexible(
+          child: Text(title, style: const TextStyle(fontFamily: "OldStandard")),
         ),
-      );
+        const SizedBox(width: 12.0),
+        Text(value, style: const TextStyle(fontFamily: "OldStandard")),
+      ],
+    ),
+  );
 }
 
 /// Правка лица.
@@ -472,15 +524,22 @@ class _EditPersonState extends State<_EditPerson> {
   late final TextEditingController _name;
   late final TextEditingController _churchName;
   late final TextEditingController _relation;
+  late final TextEditingController _signature;
+  late final TextEditingController _groups;
   late final TextEditingController _where;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _draft = widget.person;
+    _draft = widget.person.copyWith(
+      rank: widget.person.statusRank,
+      mark: widget.person.temporaryRank,
+    );
     _name = TextEditingController(text: _draft.name);
     _churchName = TextEditingController(text: _draft.churchName ?? "");
+    _signature = TextEditingController(text: _draft.signature ?? "");
+    _groups = TextEditingController(text: _draft.groups.join(", "));
     _relation = TextEditingController(text: _draft.relation ?? "");
     _where = TextEditingController(text: _draft.sorokoust?.where ?? "");
   }
@@ -490,11 +549,42 @@ class _EditPersonState extends State<_EditPerson> {
     _name.dispose();
     _churchName.dispose();
     _relation.dispose();
+    _signature.dispose();
+    _groups.dispose();
     _where.dispose();
     super.dispose();
   }
 
   Future<void> _pickDate(String field, String? current) async {
+    if (field != 'sorokoust') {
+      final controller = TextEditingController(text: current ?? '');
+      final value = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Дата'),
+          content: TextField(
+            controller: controller,
+            decoration: const InputDecoration(
+              helperText: 'ГГГГ-ММ-ДД, только ГГГГ или --ММ-ДД без года',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Отмена'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+              child: const Text('Применить'),
+            ),
+          ],
+        ),
+      );
+      controller.dispose();
+      if (value != null && mounted)
+        setState(() => _draft = _withDate(field, value.isEmpty ? null : value));
+      return;
+    }
     final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
@@ -516,7 +606,9 @@ class _EditPersonState extends State<_EditPerson> {
         return _draft.copyWith(died: value);
       default:
         return _draft.copyWith(
-          sorokoust: value == null ? null : Sorokoust(from: value, where: _where.text.trim()),
+          sorokoust: value == null
+              ? null
+              : Sorokoust(from: value, where: _where.text.trim()),
         );
     }
   }
@@ -526,7 +618,18 @@ class _EditPersonState extends State<_EditPerson> {
     try {
       final person = _draft.copyWith(
         name: _name.text.trim(),
-        churchName: _churchName.text.trim().isEmpty ? null : _churchName.text.trim(),
+        churchName: _churchName.text.trim().isEmpty
+            ? null
+            : _churchName.text.trim(),
+        signature: _signature.text.trim().isEmpty
+            ? null
+            : _signature.text.trim(),
+        groups: _groups.text
+            .split(",")
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toSet()
+            .toList(),
         relation: _relation.text.trim().isEmpty ? null : _relation.text.trim(),
         sorokoust: _draft.sorokoust == null
             ? null
@@ -540,8 +643,9 @@ class _EditPersonState extends State<_EditPerson> {
     } catch (e) {
       if (!mounted) return;
       // Правка не записана — и сказано об этом, а не показано «сохранено».
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(failureMessage(e, "правка не записана"))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failureMessage(e, "правка не записана"))),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -549,15 +653,26 @@ class _EditPersonState extends State<_EditPerson> {
 
   @override
   Widget build(BuildContext context) {
-    final ranks = widget.vocabulary.ranks.where((rank) => rank.suits(_draft.kind)).toList();
+    final ranks = widget.vocabulary.ranks
+        .where((rank) => rank.suits(_draft.kind) && !rank.isTemporary)
+        .toList();
+    final marks = widget.vocabulary.ranks
+        .where((rank) => rank.suits(_draft.kind) && rank.isTemporary)
+        .toList();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Правка", style: TextStyle(fontFamily: "OldStandard")),
+        title: const Text(
+          "Правка",
+          style: TextStyle(fontFamily: "OldStandard"),
+        ),
         actions: [
           TextButton(
             onPressed: _saving ? null : _save,
-            child: Text(_saving ? "…" : "Записать", style: const TextStyle(color: Colors.white)),
+            child: Text(
+              _saving ? "…" : "Записать",
+              style: const TextStyle(color: Colors.white),
+            ),
           ),
         ],
       ),
@@ -576,10 +691,26 @@ class _EditPersonState extends State<_EditPerson> {
             ),
           ),
           TextField(
+            controller: _signature,
+            maxLength: 120,
+            decoration: const InputDecoration(
+              labelText: 'Подпись для себя',
+              helperText:
+                  'Фамилия, прозвище или уточнение; в молитвы и записку не идёт',
+            ),
+          ),
+          TextField(
+            controller: _groups,
+            decoration: const InputDecoration(
+              labelText: 'Группы через запятую',
+            ),
+          ),
+          TextField(
             controller: _relation,
             decoration: const InputDecoration(
               labelText: "Кем приходится",
-              helperText: "Для вас, чтобы не спутать двух Николаев. В записку не идёт",
+              helperText:
+                  "Для вас, чтобы не спутать двух Николаев. В записку не идёт",
             ),
           ),
           const SizedBox(height: 16.0),
@@ -597,7 +728,23 @@ class _EditPersonState extends State<_EditPerson> {
               final rank = widget.vocabulary.rank(_draft.rank);
               _draft = _draft.copyWith(
                 kind: value,
-                rank: rank != null && !rank.suits(value ?? living) ? null : _draft.rank,
+                mark:
+                    widget.vocabulary
+                            .rank(_draft.mark)
+                            ?.suits(value ?? living) ==
+                        false
+                    ? null
+                    : _draft.mark,
+                rankUntil:
+                    widget.vocabulary
+                            .rank(_draft.mark)
+                            ?.suits(value ?? living) ==
+                        false
+                    ? null
+                    : _draft.rankUntil,
+                rank: rank != null && !rank.suits(value ?? living)
+                    ? null
+                    : _draft.rank,
               );
             }),
           ),
@@ -609,7 +756,8 @@ class _EditPersonState extends State<_EditPerson> {
               DropdownMenuItem(value: "m", child: Text("мужской")),
               DropdownMenuItem(value: "f", child: Text("женский")),
             ],
-            onChanged: (value) => setState(() => _draft = _draft.copyWith(sex: value)),
+            onChanged: (value) =>
+                setState(() => _draft = _draft.copyWith(sex: value)),
           ),
           if (ranks.isEmpty)
             const Padding(
@@ -621,13 +769,53 @@ class _EditPersonState extends State<_EditPerson> {
               initialValue: widget.vocabulary.rank(_draft.rank)?.key,
               decoration: const InputDecoration(labelText: "Чин"),
               items: [
-                const DropdownMenuItem<String?>(value: null, child: Text("без чина")),
-                ...ranks.map((rank) => DropdownMenuItem<String?>(
-                      value: rank.key,
-                      child: Text(rank.formFor(_draft.sex).label),
-                    )),
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text("без чина"),
+                ),
+                ...ranks.map(
+                  (rank) => DropdownMenuItem<String?>(
+                    value: rank.key,
+                    child: Text(rank.formFor(_draft.sex).label),
+                  ),
+                ),
               ],
-              onChanged: (value) => setState(() => _draft = _draft.copyWith(rank: value)),
+              onChanged: (value) =>
+                  setState(() => _draft = _draft.copyWith(rank: value)),
+            ),
+          DropdownButtonFormField<String?>(
+            key: ValueKey('mark:${_draft.kind}'),
+            initialValue: marks.any((m) => m.key == _draft.mark)
+                ? _draft.mark
+                : null,
+            decoration: const InputDecoration(labelText: 'Временная помета'),
+            items: [
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('без пометы'),
+              ),
+              ...marks.map(
+                (m) => DropdownMenuItem<String?>(
+                  value: m.key,
+                  child: Text(m.formFor(_draft.sex).label),
+                ),
+              ),
+            ],
+            onChanged: (v) => setState(
+              () => _draft = _draft.copyWith(mark: v, rankUntil: null),
+            ),
+          ),
+          if (_draft.mark != null)
+            TextFormField(
+              key: ValueKey('until:${_draft.rankUntil}'),
+              initialValue: _draft.rankUntil,
+              decoration: const InputDecoration(
+                labelText: 'Помета действует по (ГГГГ-ММ-ДД)',
+                helperText: 'Пусто — без срока, последний день включительно',
+              ),
+              onChanged: (v) => _draft = _draft.copyWith(
+                rankUntil: v.trim().isEmpty ? null : v.trim(),
+              ),
             ),
           const SizedBox(height: 8.0),
           _DateField(
@@ -640,7 +828,8 @@ class _EditPersonState extends State<_EditPerson> {
             label: "Крещение",
             value: _draft.baptized,
             onPick: () => _pickDate("baptized", _draft.baptized),
-            onClear: () => setState(() => _draft = _draft.copyWith(baptized: null)),
+            onClear: () =>
+                setState(() => _draft = _draft.copyWith(baptized: null)),
           ),
           _DateField(
             label: "Преставление",
@@ -654,7 +843,8 @@ class _EditPersonState extends State<_EditPerson> {
             value: _draft.sorokoust?.from,
             helper: "Со дня заказа, а не со дня преставления",
             onPick: () => _pickDate("sorokoust", _draft.sorokoust?.from),
-            onClear: () => setState(() => _draft = _draft.copyWith(sorokoust: null)),
+            onClear: () =>
+                setState(() => _draft = _draft.copyWith(sorokoust: null)),
           ),
           if (_draft.sorokoust != null)
             TextField(

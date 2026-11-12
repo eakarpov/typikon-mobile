@@ -110,7 +110,8 @@ class KathismaPage extends StatefulWidget {
   State<KathismaPage> createState() => _KathismaPageState();
 }
 
-class _KathismaPageState extends State<KathismaPage> {
+class _KathismaPageState extends State<KathismaPage>
+    with WidgetsBindingObserver {
   late final List<_Part> _parts;
   late Future<Map<int, BibleChapter>> _chapters;
 
@@ -138,11 +139,17 @@ class _KathismaPageState extends State<KathismaPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _parts = _buildParts(widget.number);
     _scrollController.addListener(_onScroll);
     _load();
-    if (widget.departed) _prayers = _loadPrayers();
+    _prayers = _loadPrayers();
     _checkResumeProgress();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshPrayers();
   }
 
   /// Род молящегося — из того же ключа, что и последования (`rule_gender`):
@@ -207,6 +214,7 @@ class _KathismaPageState extends State<KathismaPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_bannerVisible) _messenger?.hideCurrentMaterialBanner();
     _persistDebounce?.cancel();
     _persistProgressNow();
@@ -350,17 +358,16 @@ class _KathismaPageState extends State<KathismaPage> {
   Widget _content(BuildContext context, Map<int, BibleChapter> chapters) {
     // Поминальный режим: молитвы подгружаются своим будущим, и чтение
     // перестраивается, когда они пришли. Сама кафизма от них не зависит.
-    if (widget.departed) {
-      return FutureBuilder<PsalterNamedPrayers>(
-        future: _prayers,
-        builder: (context, snapshot) => _buildReading(
-          context,
-          chapters,
-          snapshot.data ?? const PsalterNamedPrayers(),
-        ),
-      );
-    }
-    return _buildReading(context, chapters, null);
+    return FutureBuilder<PsalterNamedPrayers>(
+      future: _prayers,
+      builder: (context, snapshot) => _buildReading(
+        context,
+        chapters,
+        snapshot.connectionState == ConnectionState.done
+            ? snapshot.data ?? const PsalterNamedPrayers()
+            : const PsalterNamedPrayers(),
+      ),
+    );
   }
 
   Widget _buildReading(
@@ -419,7 +426,7 @@ class _KathismaPageState extends State<KathismaPage> {
       );
       final breakText = part.breakAfter;
       if (breakText != null) {
-        if (prayers == null || !prayers.hasPrayers) {
+        if (prayers == null) {
           blocks.add(_BreakLine(breakText));
         }
         if (prayers != null) {
@@ -429,8 +436,9 @@ class _KathismaPageState extends State<KathismaPage> {
           // само чтение.
           blocks.add(
             NamedPrayerBlock(
-              prayers,
-              showNotice: breakIndex == 0,
+              prayers.forSlava(breakIndex),
+              showNotice: prayers.slots.isNotEmpty || breakIndex == 0,
+              fallbackText: breakText,
               onRetry: _refreshPrayers,
             ),
           );
@@ -442,19 +450,20 @@ class _KathismaPageState extends State<KathismaPage> {
       if (prayers != null) {
         blocks.add(
           NamedPrayerBlock(
-            prayers,
-            showNotice: breakIndex == 0,
+            prayers.forSlava(2),
+            showNotice: prayers.slots.isNotEmpty || breakIndex == 0,
             onRetry: _refreshPrayers,
           ),
         );
       }
-      if (prayers == null || !prayers.hasPrayers) {
+      if (prayers == null) {
         blocks.add(_BreakLine(psalterDoxology));
       }
       blocks.add(_BreakLine(kathismaEnd));
-      blocks.add(
-        KathismaEnding(number: widget.number, loader: widget.endingLoader),
-      );
+      if (widget.departed)
+        blocks.add(
+          KathismaEnding(number: widget.number, loader: widget.endingLoader),
+        );
     }
 
     return SingleChildScrollView(

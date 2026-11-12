@@ -57,14 +57,22 @@ class NoteSheetView extends StatelessWidget {
         if (living.isNotEmpty)
           _Group(title: "ѡ҆ здра́вїи", names: living, vocabulary: vocabulary),
         if (departed.isNotEmpty)
-          _Group(title: "ѡ҆ ᲂу҆поко́енїи", names: departed, vocabulary: vocabulary),
+          _Group(
+            title: "ѡ҆ ᲂу҆поко́енїи",
+            names: departed,
+            vocabulary: vocabulary,
+          ),
       ],
     );
   }
 }
 
 class _Group extends StatelessWidget {
-  const _Group({required this.title, required this.names, required this.vocabulary});
+  const _Group({
+    required this.title,
+    required this.names,
+    required this.vocabulary,
+  });
 
   final String title;
   final List<NoteName> names;
@@ -104,7 +112,15 @@ class _Name extends StatelessWidget {
     // значит «не знаем» — и тогда ставим гражданку, а сказать об этом обязана
     // строка под листом.
     final church = rankChurchGenitive(vocabulary, name);
-    final rank = church ?? rankGenitive(vocabulary, name);
+    final rank = name.marks.isEmpty
+        ? church ?? rankGenitive(vocabulary, name)
+        : name.marks
+              .map((r) {
+                final f = vocabulary.rank(r)?.formFor(name.sex);
+                return f?.cs ?? f?.genitive ?? '';
+              })
+              .where((s) => s.isNotEmpty)
+              .join(' ');
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2.0),
@@ -123,7 +139,11 @@ class _Name extends StatelessWidget {
 /// падеж за проверенный родительный и отдаст записку с ошибкой, которой сам бы
 /// не сделал.
 class NoteSheetCaveats extends StatelessWidget {
-  const NoteSheetCaveats({super.key, required this.sheet, required this.vocabulary});
+  const NoteSheetCaveats({
+    super.key,
+    required this.sheet,
+    required this.vocabulary,
+  });
 
   final NoteSheet sheet;
   final Vocabulary vocabulary;
@@ -134,8 +154,12 @@ class NoteSheetCaveats extends StatelessWidget {
 
     final undeclined = sheet.undeclined.map((n) => n.name).toList();
     final civil = sheet.names
-        .where((n) => (n.rank ?? "").isNotEmpty && rankChurchGenitive(vocabulary, n) == null)
-        .map((n) => rankGenitive(vocabulary, n))
+        .expand(
+          (n) => (n.marks.isNotEmpty ? n.marks : [if (n.rank != null) n.rank!])
+              .map((key) => vocabulary.rank(key)?.formFor(n.sex)),
+        )
+        .where((form) => form != null && form.cs == null)
+        .map((form) => form!.genitive)
         .where((label) => label.isNotEmpty)
         .toSet()
         .toList();
@@ -156,9 +180,9 @@ class NoteSheetCaveats extends StatelessWidget {
               // родительном. Мы знаем ровно одно — что не склоняли сами.
               undeclined.length == 1
                   ? "Этого имени нет в словаре: мы его не склоняли, и оно напечатано так, "
-                      "как вы его вписали, — ${undeclined.single}."
+                        "как вы его вписали, — ${undeclined.single}."
                   : "Этих имён нет в словаре: мы их не склоняли, и они напечатаны так, "
-                      "как вы их вписали, — ${undeclined.join(", ")}.",
+                        "как вы их вписали, — ${undeclined.join(", ")}.",
               style: small,
             ),
           if (civil.isNotEmpty)

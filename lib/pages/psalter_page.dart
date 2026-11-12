@@ -1,3 +1,4 @@
+import 'commemoration_settings_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:typikon/apiMapper/ordo.dart';
@@ -106,9 +107,9 @@ class _PsalterPageState extends State<PsalterPage> {
         children: <Widget>[
           ListTile(
             leading: const Icon(Icons.favorite_outline),
-            title: const Text("Чтение с поминовением"),
+            title: const Text("Заупокойные молитвы после кафизмы"),
             subtitle: const Text(
-              "Об усопших: имена на славах, тропари и молитва после кафизмы",
+              "Имена на славах — по настройкам чтения; тропари и молитва об усопших после кафизмы",
             ),
             trailing: Switch(value: _departedMode, onChanged: _setDepartedMode),
           ),
@@ -138,6 +139,19 @@ class _PsalterPageState extends State<PsalterPage> {
               context,
               "/psalter/serial",
               arguments: serialRouteArgument(departed: _departedMode),
+            ),
+          ),
+          ListTile(
+            title: const Text('Имена при чтении'),
+            subtitle: const Text(
+              'Выбор групп для каждой славы и утренних молитв',
+            ),
+            leading: const Icon(Icons.tune),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const CommemorationSettingsPage(),
+              ),
             ),
           ),
           _departedSection(context),

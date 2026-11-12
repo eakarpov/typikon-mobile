@@ -189,6 +189,57 @@ Future<List<Object?>> pumpDepartedSerial(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
+  testWidgets('три статьи получают независимые настройки; третья отключена', (
+    tester,
+  ) async {
+    const configured = PsalterNamedPrayers(
+      slots: {
+        0: PsalterNamedPrayers(
+          living: [NamedPrayer(text: 'Первая слава: живые')],
+        ),
+        1: PsalterNamedPrayers(
+          departed: [NamedPrayer(text: 'Вторая слава: усопшие')],
+        ),
+        2: PsalterNamedPrayers(),
+      },
+    );
+    await pumpDepartedKathisma(
+      tester,
+      number: 17,
+      loader: RecordingLoader(),
+      prayersLoader: (_) async => configured,
+    );
+    expect(find.text('Первая слава: живые'), findsOneWidget);
+    expect(find.text('Вторая слава: усопшие'), findsOneWidget);
+    orderBefore(
+      visibleTexts(tester),
+      'Первая слава: живые',
+      'Вторая слава: усопшие',
+    );
+    expect(find.text(psalterDoxology), findsOneWidget);
+  });
+  testWidgets('подряд: три славы псалма 118 используют разные составы', (
+    tester,
+  ) async {
+    const configured = PsalterNamedPrayers(
+      slots: {
+        0: PsalterNamedPrayers(living: [NamedPrayer(text: 'Подряд: первая')]),
+        1: PsalterNamedPrayers(departed: [NamedPrayer(text: 'Подряд: вторая')]),
+        2: PsalterNamedPrayers(),
+      },
+    );
+    await pumpDepartedSerial(
+      tester,
+      chapter: 118,
+      loader: RecordingLoader(),
+      prayersLoader: (_) async => configured,
+    );
+    expect(find.text('Подряд: первая'), findsOneWidget);
+    expect(find.text('Подряд: вторая'), findsOneWidget);
+    expect(find.text(psalterDoxology), findsOneWidget);
+    orderBefore(visibleTexts(tester), 'Подряд: первая', 'Подряд: вторая');
+  });
+
   group("разбор аргументов маршрутов", () {
     test("кафизма: прежнее int и новое «N|d»", () {
       expect(parseKathismaRouteArgument(6)?.number, 6);

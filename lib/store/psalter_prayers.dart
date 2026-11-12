@@ -1,8 +1,8 @@
 import 'dart:convert';
+import '../apiMapper/commemoration.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../apiMapper/prayer_text.dart' show getNamedPrayers;
 import '../apiMapper/session.dart' show SessionExpiredException;
 import '../apiMapper/v2/errors.dart' show ApiUnauthorizedException;
 import '../dto/pomyannik.dart' show departed;
@@ -27,6 +27,18 @@ class PsalterNamedPrayers {
 
   /// Старое поле совместимости. В поминовении об усопших не используется.
   final List<NamedPrayer> living;
+  final Map<int, PsalterNamedPrayers> slots;
+  PsalterNamedPrayers forSlava(int index) =>
+      slots[index] ??
+      (slots.isEmpty
+          ? PsalterNamedPrayers(
+              departed: departed,
+              stale: stale,
+              unavailable: unavailable,
+              signInNeeded: signInNeeded,
+              accessDenied: accessDenied,
+            )
+          : const PsalterNamedPrayers());
   final bool accessDenied;
 
   /// Показан сохранённый состав после неудачной загрузки, и состав этот
@@ -43,13 +55,17 @@ class PsalterNamedPrayers {
   const PsalterNamedPrayers({
     this.departed = const <NamedPrayer>[],
     this.living = const <NamedPrayer>[],
+    this.slots = const {},
     this.accessDenied = false,
     this.stale = false,
     this.unavailable = false,
     this.signInNeeded = false,
   });
 
-  bool get hasPrayers => departed.isNotEmpty;
+  bool get hasPrayers =>
+      departed.isNotEmpty ||
+      living.isNotEmpty ||
+      slots.values.any((s) => s.hasPrayers);
 }
 
 /// Подменяется тестами; в приложении — один запрос к `/api/v2/prayer-text`.
@@ -71,7 +87,15 @@ Future<PsalterNamedPrayers> loadPsalterNamedPrayers({
   final owner = ownerId ?? appStore?.state.auth.userId;
   final g = gender == "f" ? "f" : "m";
   final effectiveGender = gender == null ? await ruleGender() : g;
-  final fetcher = fetch ?? getNamedPrayers;
+  if (fetch == null) {
+    final values = await Future.wait([
+      for (var i = 1; i <= 3; i++)
+        loadPlacePrayers('psalter-$i', effectiveGender, ownerId: owner),
+    ]);
+    final slots = {for (var i = 0; i < 3; i++) i: values[i]};
+    return PsalterNamedPrayers(slots: slots);
+  }
+  final fetcher = fetch;
   try {
     final departedPrayers = await fetcher(
       forKind: departed,
@@ -184,5 +208,51 @@ Future<_Snapshot?> _readPsalterNamedPrayersSnapshot({
     );
   } catch (_) {
     return null;
+  }
+}
+
+/// Снимок отдельного места: настройки разных слав и разных аккаунтов не смешиваются.
+typedef PlacePrayersFetcher =
+    Future<Map<String, dynamic>> Function(String place, String gender);
+Future<PsalterNamedPrayers> loadPlacePrayers(
+  String place,
+  String gender, {
+  String? ownerId,
+  PlacePrayersFetcher? fetch,
+}) async {
+  final owner = ownerId ?? appStore?.state.auth.userId;
+  if (owner == null) return const PsalterNamedPrayers(signInNeeded: true);
+  final key = 'commemoration.v1.$owner.$gender.$place';
+  final prefs = await SharedPreferences.getInstance();
+  PsalterNamedPrayers parse(Map data, {bool stale = false}) {
+    final prayers = (data['prayers'] as List)
+        .map((p) => NamedPrayer.fromJson(Map<String, dynamic>.from(p)))
+        .toList();
+    return PsalterNamedPrayers(
+      living: prayers.where((p) => p.forKind == 'living').toList(),
+      departed: prayers.where((p) => p.forKind == 'departed').toList(),
+      stale: stale,
+    );
+  }
+
+  try {
+    final data = await (fetch ?? getPlacePrayers)(place, gender);
+    if (owner != appStore?.state.auth.userId)
+      return const PsalterNamedPrayers(unavailable: true);
+    final result = parse(data);
+    await prefs.setString(key, jsonEncode(data));
+    return result;
+  } on SessionExpiredException {
+    return const PsalterNamedPrayers(signInNeeded: true);
+  } on ApiUnauthorizedException {
+    return const PsalterNamedPrayers(accessDenied: true);
+  } catch (_) {
+    if (owner != appStore?.state.auth.userId)
+      return const PsalterNamedPrayers(unavailable: true);
+    try {
+      final raw = prefs.getString(key);
+      if (raw != null) return parse(jsonDecode(raw), stale: true);
+    } catch (_) {}
+    return const PsalterNamedPrayers(unavailable: true);
   }
 }

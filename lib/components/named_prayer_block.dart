@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../dto/prayer_text.dart';
+import '../domain/psalter.dart' show psalterDoxology;
 import '../store/psalter_prayers.dart';
 import '../utils/reading_style.dart';
 
@@ -26,9 +27,11 @@ class NamedPrayerBlock extends StatelessWidget {
     super.key,
     this.showNotice = true,
     this.onRetry,
+    this.fallbackText = psalterDoxology,
   });
 
   final PsalterNamedPrayers prayers;
+  final String fallbackText;
 
   /// Плашку показывает только первый блок на экране: повторять «имена не
   /// обновлены» после каждой из трёх слав — значит задушить этим самым славы.
@@ -38,9 +41,10 @@ class NamedPrayerBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (prayers.signInNeeded || prayers.unavailable || prayers.accessDenied) {
-      if (!showNotice) return const SizedBox.shrink();
+      if (!showNotice) return ReadingText(fallbackText);
       return Column(
         children: [
+          ReadingText(fallbackText),
           _Notice(
             prayers.signInNeeded
                 ? namedPrayersSignInNotice
@@ -61,7 +65,7 @@ class NamedPrayerBlock extends StatelessWidget {
         ],
       );
     }
-    if (!prayers.hasPrayers) return const SizedBox.shrink();
+    if (!prayers.hasPrayers) return ReadingText(fallbackText);
     final small = Theme.of(context).textTheme.bodySmall;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10.0),
@@ -74,6 +78,7 @@ class NamedPrayerBlock extends StatelessWidget {
               child: Text(namedPrayersStaleNotice, style: small),
             ),
           const ReadingText('Слава Отцу и Сыну и Святому Духу.'),
+          _Group("О здравии:", prayers.living),
           _Group("О усопших:", prayers.departed),
           const ReadingText('И ныне и присно и во веки веков. Аминь.'),
           if (showNotice && onRetry != null)

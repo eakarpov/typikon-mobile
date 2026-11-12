@@ -46,14 +46,12 @@ class PosledovanieRow {
     return PosledovanieRow(
       label: json["label"] is String ? json["label"] as String : null,
       lead: json["lead"] is String ? json["lead"] as String : null,
-      repeatCount: rawRepeat is int
-          ? rawRepeat
-          : int.tryParse("$rawRepeat"),
+      repeatCount: rawRepeat is int ? rawRepeat : int.tryParse("$rawRepeat"),
       poklon: rawPoklon is bool
           ? rawPoklon
           : rawPoklon is num
-              ? rawPoklon != 0
-              : rawPoklon is String && rawPoklon.isNotEmpty,
+          ? rawPoklon != 0
+          : rawPoklon is String && rawPoklon.isNotEmpty,
       note: json["note"] is String ? json["note"] as String : null,
       text: json["text"] is String ? json["text"] as String : "",
     );
@@ -63,11 +61,13 @@ class PosledovanieRow {
 /// Последование целиком — ключ, язык и ряды в книжном порядке.
 class Posledovanie {
   final String key;
+  final String? notice;
   final String lang;
   final List<PosledovanieRow> rows;
 
   const Posledovanie({
     this.key = "",
+    this.notice,
     this.lang = "",
     this.rows = const <PosledovanieRow>[],
   });
@@ -75,13 +75,17 @@ class Posledovanie {
   factory Posledovanie.fromJson(Map<String, dynamic> json) {
     final rawRows = json["rows"];
     return Posledovanie(
+      notice: json["notice"] is String ? json["notice"] : null,
       key: json["key"] is String ? json["key"] as String : "",
       lang: json["lang"] is String ? json["lang"] as String : "",
       rows: rawRows is List
           ? rawRows
-              .whereType<Map>()
-              .map((row) => PosledovanieRow.fromJson(Map<String, dynamic>.from(row)))
-              .toList()
+                .whereType<Map>()
+                .map(
+                  (row) =>
+                      PosledovanieRow.fromJson(Map<String, dynamic>.from(row)),
+                )
+                .toList()
           : const <PosledovanieRow>[],
     );
   }

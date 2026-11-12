@@ -1,409 +1,741 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
-
-import '../apiMapper/pomyannik.dart';
-import '../utils/pomyannik_labels.dart' show capitalize;
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
+import '../apiMapper/commemoration.dart';
 import '../apiMapper/session.dart';
-import '../components/paged_list.dart';
-import '../components/api_error_view.dart' show failureMessage;
 import '../components/sign_in_needed.dart';
+import '../apiMapper/pomyannik.dart';
+import '../components/api_error_view.dart';
 import '../dto/pomyannik.dart';
-import '../store/pomyannik_cache.dart' show notifiedPersons;
+import '../store/store.dart' show appStore;
 import '../utils/pomyannik_labels.dart';
+import 'commemoration_settings_page.dart';
 
-/// РАЗВОРОТ ПОМЯННИКА: о здравии и о упокоении.
-///
-/// Это устройство помянника, а не отбор по признаку: на бумаге он так и
-/// разграфлён, и вписывают имена не вперемешку, а подряд в свой столбец.
-/// Оттого и кнопка «вписать» одна на вкладку — лишний выбор «куда» на каждом
-/// имени это лишнее движение тридцать раз подряд.
-///
-/// **Записывается только по сети.** Отложенной очереди здесь нет и быть не
-/// должно: несинхронизированное имя — это человек, которого хозяин считает
-/// поминаемым, а узнаёт он об обратном тем, что не пришло напоминание о
-/// сороковом дне. Нет связи — так и сказано, и кнопка не притворяется.
 class PomyannikPage extends StatefulWidget {
-  const PomyannikPage(context, {super.key});
-
+  const PomyannikPage(
+    BuildContext? context, {
+    super.key,
+    this.bookLoader,
+    this.vocabularyLoader,
+  });
+  final Future<Map<String, dynamic>> Function(bool trash)? bookLoader;
+  final Future<Vocabulary> Function()? vocabularyLoader;
   @override
-  State<PomyannikPage> createState() => _PomyannikPageState();
+  State<PomyannikPage> createState() => _BookState();
 }
 
-class _PomyannikPageState extends State<PomyannikPage> with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
-
-  /// Словарь чинов. Пока не пришёл — чины не подписаны, и это верно: лучше без
-  /// чина, чем с чужим.
-  Vocabulary _vocabulary = const Vocabulary();
-
-  /// Меняется после всякой записи и правки: по нему `PagedList` перечитывает
-  /// список с начала.
-  int _token = 0;
-
-  Object? _error;
-  bool _adding = false;
-
-  /// О ком из живых напоминать — отмечено в карточке, лежит на устройстве.
-  Set<String> _notified = const {};
-
+class _BookState extends State<PomyannikPage> with WidgetsBindingObserver {
+  List<Person>? persons;
+  Vocabulary vocabulary = const Vocabulary();
+  Map<String, dynamic> settings = {};
+  Object? error;
+  String kind = living, group = '', query = '', view = 'edit';
+  bool trash = false, busy = false;
+  String? readingId;
+  String? owner;
+  final search = TextEditingController();
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
-    _loadVocabulary();
-    _loadNotified();
-  }
-
-  Future<void> _loadNotified() async {
-    final notified = await notifiedPersons();
-    if (mounted) setState(() => _notified = notified);
+    WidgetsBinding.instance.addObserver(this);
+    load();
   }
 
   @override
   void dispose() {
-    _tabs.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    search.dispose();
     super.dispose();
   }
 
-  Future<void> _loadVocabulary() async {
-    try {
-      final vocabulary = await getVocabulary();
-      if (mounted) setState(() => _vocabulary = vocabulary);
-    } catch (_) {
-      // Молчим: без словаря помянник читается, только без чинов.
-    }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) load();
   }
 
-  void _reload() {
-    setState(() {
-      _token++;
-      _error = null;
-    });
-    // Карточка могла поменять и отметку «напоминать».
-    _loadNotified();
-  }
-
-  Future<void> _add(String kind) async {
-    final typed = await showDialog<String>(
-      context: context,
-      builder: (context) => const _AskName(),
-    );
-    if (typed == null || typed.trim().isEmpty) return;
-
-    setState(() => _adding = true);
-    final name = await _checked(typed.trim());
-    if (name == null) {
-      if (mounted) setState(() => _adding = false);
-      return;
+  Future<void> load() async {
+    final requestedOwner = appStore?.state.auth.userId;
+    final requestedTrash = trash;
+    if (owner != requestedOwner) {
+      persons = null;
+      settings = {};
+      readingId = null;
+      owner = requestedOwner;
     }
-
     try {
-      await addPersons([
-        {"name": name, "kind": kind},
+      final results = await Future.wait([
+        widget.bookLoader?.call(trash) ??
+            personalBookRequest(trash ? 'trash' : 'book'),
+        (widget.vocabularyLoader?.call() ?? getVocabulary()).catchError(
+          (_) => const Vocabulary(),
+        ),
       ]);
-      if (!mounted) return;
-      _reload();
-    } on SessionExpiredException {
-      if (mounted) setState(() => _error = const SessionExpiredException());
+      final data = results[0] as Map<String, dynamic>;
+      if (!mounted ||
+          requestedOwner != appStore?.state.auth.userId ||
+          requestedTrash != trash)
+        return;
+      setState(() {
+        persons = (data['items'] as List)
+            .map((p) => Person.fromJson(Map<String, dynamic>.from(p)))
+            .toList();
+        vocabulary = results[1] as Vocabulary;
+        error = null;
+        if (!trash) {
+          settings = Map<String, dynamic>.from(data['settings']);
+          final place = settings['readingPlace'];
+          if (readingId == null && place is Map) {
+            readingId = place['personId'];
+          }
+        }
+      });
     } catch (e) {
-      if (!mounted) return;
-      // Имя не записано — так и говорим. Всплывающее «сохранено» над несохранённым
-      // было бы худшим из возможного: о нём не узнают до пропущенного дня.
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(failureMessage(e, "имя не записано"))),
-      );
-    } finally {
-      if (mounted) setState(() => _adding = false);
+      if (mounted) setState(() => error = e);
     }
   }
 
-  /// Список имён разом — из файла или вставкой.
-  ///
-  /// Разбор и показ живут на своём экране: догадки о чине и родстве надо
-  /// показать до записи, а в диалог такой разбор не умещается.
-  Future<void> _import(String kind) async {
-    final written = await Navigator.pushNamed<Object?>(
-      context,
-      "/pomyannik/import",
-      arguments: kind,
-    );
-    if (!mounted || written is! int || written == 0) return;
-
-    _reload();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text("Вписано имён: $written")),
-    );
+  List<Person> get selected => (persons ?? [])
+      .where(
+        (p) =>
+            (kind == "all" || p.kind == kind) &&
+            (group.isEmpty || p.groups.contains(group)) &&
+            (query.isEmpty ||
+                [p.name, p.churchName, p.signature, p.relation, ...p.groups]
+                    .whereType<String>()
+                    .join(' ')
+                    .toLowerCase()
+                    .contains(query.toLowerCase())),
+      )
+      .toList();
+  Future<void> action(Future<void> Function() work) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await work();
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(failureMessage(e, 'Не удалось выполнить действие')),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
-  /// Имя, каким его записать.
-  ///
-  /// Подсказка НЕ ПРИМЕНЯЕТСЯ САМА. «Анны» — почти наверняка родительный от
-  /// «Анна», но «Иоанна» — и родительный от «Иоанна», и самостоятельное женское
-  /// имя; а имя наречения вообще дело крещения, а не словаря. Поэтому решает
-  /// человек, и решает по доводу, который сервер к подсказке и приложил.
-  ///
-  /// Сверка не обязательна: не ответила — пишем как ввели. Записывать имя она
-  /// помогает, а не разрешает.
-  Future<String?> _checked(String typed) async {
-    final check = await getNameCheck(typed);
-    if (check == null || !check.hasHint) return typed;
-    if (!mounted) return typed;
+  Future<void> add() async {
+    var name = await ask('Вписать имя', 'Имя в именительном падеже');
+    if (name == null || name.trim().isEmpty) return;
+    final check = await getNameCheck(name.trim());
+    if (!mounted) return;
+    if (check != null && check.hasHint) {
+      final chosen = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('Сверка имени'),
+          children: [
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, name),
+              child: Text('Оставить: $name'),
+            ),
+            for (final suggestion in check.suggestions)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, suggestion.name),
+                child: Text('${suggestion.name} — ${suggestion.why}'),
+              ),
+          ],
+        ),
+      );
+      if (chosen == null) return;
+      name = chosen;
+    }
+    final enteredName = name;
+    final actualName = enteredName.trim();
+    final duplicates = (persons ?? [])
+        .where(
+          (p) =>
+              (kind == "all" || p.kind == kind) &&
+              p.commemorated.toLowerCase() == actualName.toLowerCase(),
+        )
+        .length;
+    if (duplicates > 0 &&
+        !await confirm('Похожее имя уже есть ($duplicates). Вписать ещё одно?'))
+      return;
+    await action(() async {
+      await addPersons([
+        {'name': actualName, 'kind': kind},
+      ]);
+      await load();
+    });
+  }
 
-    return showDialog<String>(
+  Future<String?> ask(String title, String hint) async {
+    final c = TextEditingController();
+    final value = await showDialog<String>(
       context: context,
-      builder: (context) => _AskSuggestion(typed: typed, check: check),
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: c,
+          decoration: InputDecoration(hintText: hint),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, c.text),
+            child: const Text('Продолжить'),
+          ),
+        ],
+      ),
     );
+    c.dispose();
+    return value;
+  }
+
+  Future<bool> confirm(String text) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          content: Text(text),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Продолжить'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+  Future<void> open(Person p) async {
+    final changed = await Navigator.pushNamed(
+      context,
+      '/pomyannik',
+      arguments: p.id,
+    );
+    if (changed == true) await load();
+  }
+
+  Future<void> signatures(bool on) async {
+    await action(() async {
+      await personalBookRequest(
+        'book',
+        method: 'PUT',
+        body: {'action': 'signatures', 'value': on},
+      );
+      if (mounted) setState(() => settings['showSignatures'] = on);
+    });
+  }
+
+  Future<void> bookmark(Person p) async {
+    await action(() async {
+      await personalBookRequest(
+        'book',
+        method: 'PUT',
+        body: {
+          'action': 'reading',
+          'place': {'personId': p.id, 'group': group, 'kind': kind},
+        },
+      );
+      if (mounted) setState(() => readingId = p.id);
+    });
+  }
+
+  Future<void> move(Person p, int delta) async {
+    final section = persons!.where((v) => v.kind == kind).toList();
+    final i = section.indexWhere((v) => v.id == p.id);
+    if (i + delta < 0 || i + delta >= section.length) return;
+    final other = section[i + delta];
+    final ids = persons!.map((v) => v.id).toList();
+    final a = ids.indexOf(p.id), b = ids.indexOf(other.id);
+    ids[a] = other.id;
+    ids[b] = p.id;
+    await action(() async {
+      await personalBookRequest(
+        'book',
+        method: 'PUT',
+        body: {'action': 'order', 'ids': ids},
+      );
+      await load();
+    });
+  }
+
+  Future<void> backup() async => action(() async {
+    final data = await personalBookRequest('backup');
+    final bytes = Uint8List.fromList(
+      utf8.encode(const JsonEncoder.withIndent('  ').convert(data)),
+    );
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile.fromData(bytes, mimeType: 'application/json')],
+        fileNameOverrides: ['pomyannik-${today()}.json'],
+        subject: 'Резервная копия помянника',
+      ),
+    );
+  });
+  Future<void> restore() async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'Резервная копия', extensions: ['json']),
+      ],
+    );
+    if (file == null) return;
+    if (await file.length() > 64 * 1024 * 1024)
+      throw const FormatException('Файл больше 64 МБ');
+    final data = jsonDecode(await file.readAsString());
+    if (!await confirm(
+      'Восстановить имена из файла? Существующие записи сохранятся, совпадающие записи повторно не добавятся.',
+    ))
+      return;
+    await action(() async {
+      final result = await personalBookRequest(
+        'restore',
+        method: 'POST',
+        body: Map<String, dynamic>.from(data),
+      );
+      await load();
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Восстановлено: ${result['added'] ?? result['restored'] ?? 0}',
+            ),
+          ),
+        );
+    });
+  }
+
+  String rankText(Person p, bool cs) => p.activeRanks
+      .map((key) {
+        final f = vocabulary.rank(key)?.formFor(p.sex);
+        return cs ? (f?.cs ?? f?.genitive ?? '') : (f?.label ?? '');
+      })
+      .where((s) => s.isNotEmpty)
+      .join(' ');
+  Future<void> printBook() async => action(() async {
+    final escape = const HtmlEscape();
+    final names = selected;
+    String html(String s) => escape.convert(s);
+    final rows = names
+        .map(
+          (p) =>
+              '<p>${kind == 'all' ? '<small>${p.isDeparted ? 'О упокоении' : 'О здравии'}</small>' : ''}${html(rankText(p, true))} ${html(p.slavonic ?? p.commemorated)}${settings['showSignatures'] != false && p.signature != null ? '<small>${html(p.signature!)}</small>' : ''}</p>',
+        )
+        .join();
+    final font = base64Encode(
+      (await rootBundle.load(
+        'assets/fonts/MonomakhUnicode.otf',
+      )).buffer.asUint8List(),
+    );
+    final content =
+        '<!doctype html><meta charset="utf-8"><style>@font-face{font-family:cs;src:url(data:font/otf;base64,$font)}body{font-family:cs;font-size:22px}small{display:block;font-family:serif;font-size:13px}p{break-inside:avoid}</style><h2>${kind == 'all'
+            ? 'Помянник'
+            : kind == living
+            ? 'О здравии'
+            : 'О упокоении'}</h2>$rows';
+    await const MethodChannel(
+      'su.typikon.typikon/utils',
+    ).invokeMethod('printPersonalBook', content);
+  });
+  Future<void> menu(String item) async {
+    if (item == 'trash') {
+      setState(() {
+        trash = !trash;
+        persons = null;
+        readingId = null;
+        view = 'edit';
+        group = '';
+        query = '';
+        search.clear();
+      });
+      await load();
+    }
+    if (item == 'settings') {
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const CommemorationSettingsPage()),
+      );
+      await load();
+    }
+    if (item == 'backup') await backup();
+    if (item == 'restore') {
+      try {
+        await restore();
+      } catch (e) {
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(failureMessage(e, 'Файл не восстановлен'))),
+          );
+      }
+    }
+    if (item == 'print') await printBook();
+    if (item == 'import') {
+      if (kind == 'all') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Для импорта выберите раздел: о здравии или о упокоении.',
+            ),
+          ),
+        );
+        return;
+      }
+      if (!mounted) return;
+      await Navigator.pushNamed(context, '/pomyannik/import', arguments: kind);
+      await load();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final names = selected;
+    final duplicates = <String, int>{};
+    String identity(Person p) =>
+        '${p.kind}:${p.commemorated.toLowerCase().replaceAll("ё", "е")}';
+    for (final p in persons ?? <Person>[]) {
+      final k = identity(p);
+      duplicates[k] = (duplicates[k] ?? 0) + 1;
+    }
+    final groups = <String>{
+      '',
+      if (group.isNotEmpty) group,
+      ...(persons ?? []).expand((p) => p.groups),
+    }.toList()..sort();
+    final foundIndex = names.indexWhere((p) => p.id == readingId);
+    final index = foundIndex < 0 ? 0 : foundIndex;
+    final current = names.isEmpty ? null : names[index < 0 ? 0 : index];
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Помянник", style: TextStyle(fontFamily: "OldStandard")),
+        title: Text(trash ? 'Корзина помянника' : 'Помянник'),
         actions: [
-          AnimatedBuilder(
-            animation: _tabs,
-            builder: (context, _) => IconButton(
-              tooltip: "Загрузить список",
-              icon: const Icon(Icons.playlist_add),
-              onPressed: () => _import(_tabs.index == 0 ? living : departed),
-            ),
+          IconButton(
+            onPressed: busy ? null : load,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Обновить',
           ),
           IconButton(
-            tooltip: "Ближайшее",
             icon: const Icon(Icons.event_outlined),
-            onPressed: () => Navigator.pushNamed(context, "/pomyannik/upcoming"),
+            tooltip: 'Ближайшее',
+            onPressed: () =>
+                Navigator.pushNamed(context, '/pomyannik/upcoming'),
           ),
           IconButton(
-            tooltip: "Записка",
             icon: const Icon(Icons.article_outlined),
-            onPressed: () => Navigator.pushNamed(context, "/pomyannik/zapiska"),
+            tooltip: 'Записка',
+            onPressed: () => Navigator.pushNamed(context, '/pomyannik/zapiska'),
+          ),
+          PopupMenuButton<String>(
+            onSelected: menu,
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'trash',
+                child: Text(trash ? 'Вернуться в помянник' : 'Корзина'),
+              ),
+              if (!trash) ...const [
+                PopupMenuItem(
+                  value: 'settings',
+                  child: Text('Имена при чтении'),
+                ),
+                PopupMenuItem(value: 'import', child: Text('Импорт имён')),
+                PopupMenuItem(
+                  value: 'backup',
+                  child: Text('Экспорт резервной копии'),
+                ),
+                PopupMenuItem(
+                  value: 'restore',
+                  child: Text('Восстановить из файла'),
+                ),
+                PopupMenuItem(
+                  value: 'print',
+                  child: Text('Печать выбранного раздела'),
+                ),
+              ],
+            ],
           ),
         ],
-        bottom: TabBar(
-          controller: _tabs,
-          tabs: const [Tab(text: "О здравии"), Tab(text: "О упокоении")],
-        ),
       ),
-      floatingActionButton: AnimatedBuilder(
-        animation: _tabs,
-        builder: (context, _) => FloatingActionButton(
-          onPressed: _adding ? null : () => _add(_tabs.index == 0 ? living : departed),
-          tooltip: _tabs.index == 0 ? "Вписать о здравии" : "Вписать о упокоении",
-          child: _adding
-              ? const SizedBox(
-                  width: 20.0, height: 20.0, child: CircularProgressIndicator(strokeWidth: 2.0))
-              : const Icon(Icons.add),
-        ),
-      ),
-      body: Container(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: _error is SessionExpiredException
-            ? const SignInNeeded(
-                message: "Помянник хранится при вашей учётной записи и виден только вам.")
-            : TabBarView(
-                controller: _tabs,
+      floatingActionButton: trash || kind == "all"
+          ? null
+          : FloatingActionButton(
+              onPressed: busy ? null : add,
+              child: const Icon(Icons.add),
+            ),
+      body: Column(
+        children: [
+          if (busy) const LinearProgressIndicator(),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(
+                failureMessage(error, 'Не удалось обновить помянник'),
+              ),
+            ),
+          if (persons == null)
+            Expanded(
+              child: error is SessionExpiredException
+                  ? const SignInNeeded(
+                      message: 'Войдите, чтобы открыть личный помянник.',
+                    )
+                  : error != null
+                  ? Center(
+                      child: TextButton(
+                        onPressed: load,
+                        child: const Text('Повторить'),
+                      ),
+                    )
+                  : const Center(child: CircularProgressIndicator()),
+            )
+          else ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
                 children: [
-                  _Column(
-                    kind: living,
-                    token: _token,
-                    vocabulary: _vocabulary,
-                    notified: _notified,
-                    onChanged: _reload,
+                  Expanded(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: kind,
+                      items: const [
+                        DropdownMenuItem(
+                          value: living,
+                          child: Text('О здравии'),
+                        ),
+                        DropdownMenuItem(
+                          value: departed,
+                          child: Text('О упокоении'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'all',
+                          child: Text('Все имена'),
+                        ),
+                      ],
+                      onChanged: (v) => setState(() => kind = v!),
+                    ),
                   ),
-                  _Column(
-                    kind: departed,
-                    token: _token,
-                    vocabulary: _vocabulary,
-                    notified: const {},
-                    onChanged: _reload,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: group,
+                      items: groups
+                          .map(
+                            (g) => DropdownMenuItem(
+                              value: g,
+                              child: Text(g.isEmpty ? 'Все группы' : g),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) => setState(() => group = v!),
+                    ),
                   ),
                 ],
               ),
-      ),
-    );
-  }
-}
-
-class _Column extends StatelessWidget {
-  const _Column({
-    required this.kind,
-    required this.token,
-    required this.vocabulary,
-    required this.notified,
-    required this.onChanged,
-  });
-
-  final String kind;
-  final int token;
-  final Vocabulary vocabulary;
-  final Set<String> notified;
-
-  /// Карточка умеет править и убирать имя. Не перечитав список после её
-  /// закрытия, мы показывали бы убранное имя до следующего входа в раздел — и
-  /// хозяин решил бы, что имя не убралось.
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return PagedList<Person>(
-      resetToken: "$kind:$token",
-      load: (offset) => getPersons(kind: kind, offset: offset),
-      emptyMessage: kind == living
-          ? "О здравии пока никто не вписан."
-          : "О упокоении пока никто не вписан.",
-      errorMessage: "Не удалось открыть помянник.",
-      itemBuilder: (context, person) =>
-          _Row(
-            person: person,
-            vocabulary: vocabulary,
-            notified: notified.contains(person.id),
-            onChanged: onChanged,
-          ),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.person,
-    required this.vocabulary,
-    required this.notified,
-    required this.onChanged,
-  });
-
-  final Person person;
-  final Vocabulary vocabulary;
-
-  /// Напоминать ли об именинах и дне рождения. Видно в списке, чтобы не
-  /// открывать каждую карточку, выясняя, о ком придёт уведомление.
-  final bool notified;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final about = <String>[
-      rankLabel(vocabulary, person),
-      // Родство — для хозяина: оно помогает не спутать двух Николаев. В записку
-      // оно не идёт, там поминают по имени.
-      if ((person.relation ?? "").isNotEmpty) person.relation!,
-      if (person.isDeparted && (person.died ?? "").isNotEmpty) "† ${humanDate(person.died)}",
-    ].where((part) => part.isNotEmpty).toList();
-
-    return ListTile(
-      title: Text(person.display, style: const TextStyle(fontFamily: "OldStandard")),
-      subtitle: about.isEmpty
-          ? null
-          : Text(about.join(", "), style: Theme.of(context).textTheme.bodySmall),
-      trailing: notified
-          ? Icon(
-              Icons.notifications_active_outlined,
-              size: 20.0,
-              semanticLabel: "напоминать об именинах и дне рождения",
-              color: Theme.of(context).colorScheme.primary,
-            )
-          : null,
-      onTap: () async {
-        final changed = await Navigator.pushNamed(context, "/pomyannik", arguments: person.id);
-        if (changed == true) onChanged();
-      },
-    );
-  }
-}
-
-/// Быстрая строка: одно имя, как его пишут в помяннике.
-///
-/// Всё прочее — чин, даты, именины — правится в карточке. Список с бумаги в
-/// тридцать строк вписывают на сайте: там разбор показывается прежде записи, а
-/// без него массовый ввод не меньшая работа, а худшая.
-class _AskName extends StatefulWidget {
-  const _AskName();
-
-  @override
-  State<_AskName> createState() => _AskNameState();
-}
-
-class _AskNameState extends State<_AskName> {
-  final TextEditingController _name = TextEditingController();
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text("Вписать имя", style: TextStyle(fontFamily: "OldStandard")),
-      content: TextField(
-        controller: _name,
-        autofocus: true,
-        textCapitalization: TextCapitalization.words,
-        decoration: const InputDecoration(hintText: "Имя"),
-        onSubmitted: (value) => Navigator.pop(context, value),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text("Отмена")),
-        TextButton(
-          onPressed: () => Navigator.pop(context, _name.text),
-          child: const Text("Вписать"),
-        ),
-      ],
-    );
-  }
-}
-
-/// Подсказка к имени — выбором, а не подменой.
-///
-/// Помянник хранит словарную форму: от неё зависят память в святцах, сверка
-/// наречения и склонение для записки. Но записать «как есть» человек вправе
-/// всегда: указатель святцев выведен нами и неполон, а имя наречения — дело
-/// крещения.
-class _AskSuggestion extends StatelessWidget {
-  const _AskSuggestion({required this.typed, required this.check});
-
-  final String typed;
-  final NameCheck check;
-
-  @override
-  Widget build(BuildContext context) {
-    final small = Theme.of(context).textTheme.bodySmall;
-
-    return AlertDialog(
-      title: const Text("Как записать", style: TextStyle(fontFamily: "OldStandard")),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            "В помяннике имя хранится так, как оно стоит в святцах: от этого зависят "
-            "именины и то, как имя склонится в записке.",
-            style: small,
-          ),
-          const SizedBox(height: 12.0),
-          ...check.suggestions.map((hint) => Padding(
-                padding: const EdgeInsets.only(bottom: 4.0),
-                child: OutlinedButton(
-                  onPressed: () => Navigator.pop(context, hint.name),
-                  child: Column(
-                    children: [
-                      Text(capitalize(hint.name),
-                          style: const TextStyle(fontFamily: "OldStandard")),
-                      Text(hint.why, style: small),
-                    ],
-                  ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                controller: search,
+                onChanged: (v) => setState(() => query = v),
+                decoration: const InputDecoration(
+                  labelText: 'Поиск по имени, подписи, родству и группам',
+                  prefixIcon: Icon(Icons.search),
                 ),
-              )),
-          const SizedBox(height: 4.0),
-          TextButton(
-            onPressed: () => Navigator.pop(context, typed),
-            child: Text("Записать как есть: $typed"),
-          ),
+              ),
+            ),
+            if (!trash)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'edit', label: Text('Записи')),
+                    ButtonSegment(value: 'cs', label: Text('Просмотр ЦС')),
+                    ButtonSegment(value: 'read', label: Text('Чтение')),
+                  ],
+                  selected: {view},
+                  onSelectionChanged: (s) => setState(() {
+                    view = s.first;
+                    final place = settings['readingPlace'];
+                    if (view == 'read' && place is Map) {
+                      readingId = place['personId'];
+                      group = place['group'] ?? '';
+                      kind = ['all', living, departed].contains(place['kind'])
+                          ? place['kind']
+                          : living;
+                      search.clear();
+                      query = '';
+                    }
+                  }),
+                ),
+              ),
+            if (!trash)
+              Row(
+                children: [
+                  Checkbox(
+                    value: settings['showSignatures'] != false,
+                    onChanged: busy ? null : (v) => signatures(v!),
+                  ),
+                  const Text('Показывать подписи'),
+                ],
+              ),
+            if (trash)
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: Text(
+                  'Удалённые записи не участвуют в молитвах. Их можно восстановить.',
+                ),
+              ),
+            if (view != 'edit' && !trash)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  'Имена — в родительном падеже. Пометы без подтверждённого ЦС написания даны гражданским письмом.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            Expanded(
+              child: view == 'read' && !trash
+                  ? current == null
+                        ? const Center(child: Text('Нет подходящих имён'))
+                        : Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                '${index < 0 ? 1 : index + 1} / ${names.length}',
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: personalName(current),
+                              ),
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  TextButton(
+                                    onPressed: busy || index <= 0
+                                        ? null
+                                        : () => bookmark(names[index - 1]),
+                                    child: const Text('Назад'),
+                                  ),
+                                  TextButton(
+                                    onPressed: busy
+                                        ? null
+                                        : () => bookmark(current),
+                                    child: const Text('Запомнить место'),
+                                  ),
+                                  TextButton(
+                                    onPressed: busy || index >= names.length - 1
+                                        ? null
+                                        : () => bookmark(
+                                            names[(index < 0 ? 0 : index) + 1],
+                                          ),
+                                    child: const Text('Далее'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          )
+                  : ListView.builder(
+                      itemCount: names.length,
+                      itemBuilder: (ctx, i) {
+                        final p = names[i];
+                        return ListTile(
+                          title: view == 'cs' && !trash
+                              ? personalName(p)
+                              : Text(
+                                  '${rankText(p, false)} ${p.display}'.trim(),
+                                ),
+                          subtitle: view == 'edit' || trash
+                              ? Text(
+                                  [
+                                    if (settings['showSignatures'] != false &&
+                                        p.signature != null)
+                                      p.signature!,
+                                    if (p.relation != null) p.relation!,
+                                    ...p.groups,
+                                    if ((duplicates[identity(p)] ?? 0) > 1)
+                                      'Есть похожая запись',
+                                  ].join(' · '),
+                                )
+                              : null,
+                          onTap: trash ? null : () => open(p),
+                          trailing: trash
+                              ? TextButton(
+                                  onPressed: busy
+                                      ? null
+                                      : () => action(() async {
+                                          await personalBookRequest(
+                                            'trash',
+                                            method: 'POST',
+                                            body: {'id': p.id},
+                                          );
+                                          await load();
+                                        }),
+                                  child: const Text('Восстановить'),
+                                )
+                              : view == 'edit' && group.isEmpty && query.isEmpty
+                              ? PopupMenuButton<int>(
+                                  onSelected: (d) => move(p, d),
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(
+                                      value: -1,
+                                      child: Text('Выше'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 1,
+                                      child: Text('Ниже'),
+                                    ),
+                                  ],
+                                )
+                              : null,
+                        );
+                      },
+                    ),
+            ),
+            if (!trash)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  '${persons!.length} / ${vocabulary.limits.maxPersons} имён · показано ${names.length}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
         ],
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text("Отмена")),
-      ],
     );
   }
+
+  Widget personalName(Person p) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (kind == 'all')
+        Text(
+          p.isDeparted ? 'О упокоении' : 'О здравии',
+          style: const TextStyle(fontSize: 14),
+        ),
+      Text(
+        '${rankText(p, true)} ${p.slavonic ?? p.commemorated}'.trim(),
+        style: TextStyle(
+          fontFamily: p.slavonic != null ? 'Monomakh' : 'OldStandard',
+          fontSize: 26,
+        ),
+      ),
+      if (settings['showSignatures'] != false && p.signature != null)
+        Text(p.signature!, style: const TextStyle(fontSize: 14)),
+      if (p.slavonicSource != 'lexicon')
+        const Text(
+          'Склонение имени не подтверждено словарём',
+          style: TextStyle(fontSize: 12),
+        ),
+    ],
+  );
 }

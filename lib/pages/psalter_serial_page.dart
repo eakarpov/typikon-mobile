@@ -96,7 +96,8 @@ class PsalterSerialPage extends StatefulWidget {
   State<PsalterSerialPage> createState() => _PsalterSerialPageState();
 }
 
-class _PsalterSerialPageState extends State<PsalterSerialPage> {
+class _PsalterSerialPageState extends State<PsalterSerialPage>
+    with WidgetsBindingObserver {
   /// Открытый псалом. Разрешается асинхронно: без аргумента ждём закладку.
   int? _chapter;
 
@@ -120,9 +121,15 @@ class _PsalterSerialPageState extends State<PsalterSerialPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
-    if (widget.departed) _prayers = _loadPrayers();
+    _prayers = _loadPrayers();
     _init();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshPrayers();
   }
 
   /// Род молящегося — из того же ключа, что и последования (`rule_gender`).
@@ -183,6 +190,7 @@ class _PsalterSerialPageState extends State<PsalterSerialPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _saveDebounce?.cancel();
     _saveBookmarkNow();
     _scrollController.removeListener(_onScroll);
@@ -332,18 +340,17 @@ class _PsalterSerialPageState extends State<PsalterSerialPage> {
   Widget _chapterView(BuildContext context, BibleChapter data, int chapter) {
     // Поминальный режим: молитвы подгружаются своим будущим, и чтение
     // перестраивается, когда они пришли. Сам псалом от них не зависит.
-    if (widget.departed) {
-      return FutureBuilder<PsalterNamedPrayers>(
-        future: _prayers,
-        builder: (context, snapshot) => _chapterScroll(
-          context,
-          data,
-          chapter,
-          snapshot.data ?? const PsalterNamedPrayers(),
-        ),
-      );
-    }
-    return _chapterScroll(context, data, chapter, null);
+    return FutureBuilder<PsalterNamedPrayers>(
+      future: _prayers,
+      builder: (context, snapshot) => _chapterScroll(
+        context,
+        data,
+        chapter,
+        snapshot.connectionState == ConnectionState.done
+            ? snapshot.data ?? const PsalterNamedPrayers()
+            : const PsalterNamedPrayers(),
+      ),
+    );
   }
 
   Widget _chapterScroll(
@@ -360,9 +367,9 @@ class _PsalterSerialPageState extends State<PsalterSerialPage> {
 
     final reading = <Widget>[];
     var from = 0;
-    var breakIndex = 0;
+
     final ends = <int>{
-      if (widget.departed && prayers != null && verses.isNotEmpty)
+      if (prayers != null && verses.isNotEmpty)
         for (var n = 1; n <= 20; n++)
           for (final statia in kathismaStatii(n))
             if (statia.lastPsalm == chapter)
@@ -386,22 +393,37 @@ class _PsalterSerialPageState extends State<PsalterSerialPage> {
       addVerses(i + 1);
       reading.add(
         NamedPrayerBlock(
-          prayers!,
-          showNotice: breakIndex++ == 0,
+          prayers!.forSlava(
+            kathismaStatii(
+              kathismaRanges.entries
+                  .firstWhere(
+                    (e) => chapter >= e.value.$1 && chapter <= e.value.$2,
+                  )
+                  .key,
+            ).indexWhere(
+              (statia) =>
+                  statia.lastPsalm == chapter &&
+                  (statia.lastVerse ?? verses.last.verse) == verses[i].verse,
+            ),
+          ),
+          showNotice: true,
           onRetry: _refreshPrayers,
         ),
       );
     }
     addVerses(verses.length);
     if (endsKathisma(chapter)) {
-      if (prayers == null || !prayers.hasPrayers) {
+      if (prayers == null) {
         reading.add(const ReadingText(psalterDoxology, churchSlavonic: true));
       }
       reading.add(const ReadingText(kathismaEnd, churchSlavonic: true));
       final number = kathismaRanges.entries
           .firstWhere((e) => e.value.$2 == chapter)
           .key;
-      reading.add(KathismaEnding(number: number, loader: widget.endingLoader));
+      if (widget.departed)
+        reading.add(
+          KathismaEnding(number: number, loader: widget.endingLoader),
+        );
     }
 
     return SingleChildScrollView(

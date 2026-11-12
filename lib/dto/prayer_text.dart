@@ -10,23 +10,31 @@ library;
 
 /// Одна молитва. [title] у кратких молитвословных текстов может не быть.
 class NamedPrayer {
+  final String forKind;
   final String id;
   final String? title;
   final String text;
 
-  const NamedPrayer({this.id = "", this.title, this.text = ""});
+  const NamedPrayer({
+    this.forKind = "departed",
+    this.id = "",
+    this.title,
+    this.text = "",
+  });
 
   factory NamedPrayer.fromJson(Map<String, dynamic> json) => NamedPrayer(
-        id: json["id"] is String ? json["id"] as String : "",
-        title: json["title"] is String ? json["title"] as String : null,
-        text: json["text"] is String ? json["text"] as String : "",
-      );
+    forKind: json["for"] is String ? json["for"] : "departed",
+    id: json["id"] is String ? json["id"] as String : "",
+    title: json["title"] is String ? json["title"] as String : null,
+    text: json["text"] is String ? json["text"] as String : "",
+  );
 
   Map<String, dynamic> toJson() => {
-        "id": id,
-        if (title != null) "title": title,
-        "text": text,
-      };
+    "for": forKind,
+    "id": id,
+    if (title != null) "title": title,
+    "text": text,
+  };
 }
 
 /// Ответ ручки целиком. `for` — служебное слово, поле зовётся [forKind].
@@ -46,15 +54,17 @@ class PrayerText {
   });
 
   factory PrayerText.fromJson(Map<String, dynamic> json) => PrayerText(
-        forKind: json["for"] is String ? json["for"] as String : "",
-        style: json["style"] is String ? json["style"] as String : "",
-        lang: json["lang"] is String ? json["lang"] as String : "",
-        gender: json["gender"] is String ? json["gender"] as String : "",
-        prayers: json["prayers"] is List
-            ? (json["prayers"] as List)
-                .whereType<Map>()
-                .map((row) => NamedPrayer.fromJson(Map<String, dynamic>.from(row)))
-                .toList()
-            : const <NamedPrayer>[],
-      );
+    forKind: json["for"] is String ? json["for"] as String : "",
+    style: json["style"] is String ? json["style"] as String : "",
+    lang: json["lang"] is String ? json["lang"] as String : "",
+    gender: json["gender"] is String ? json["gender"] as String : "",
+    prayers: json["prayers"] is List
+        ? (json["prayers"] as List)
+              .whereType<Map>()
+              .map(
+                (row) => NamedPrayer.fromJson(Map<String, dynamic>.from(row)),
+              )
+              .toList()
+        : const <NamedPrayer>[],
+  );
 }

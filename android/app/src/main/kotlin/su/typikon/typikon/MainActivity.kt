@@ -61,6 +61,38 @@ class MainActivity: FlutterActivity() {
                     }
                     runOnUiThread { result.success(report) }
                 }.start()
+            } else if (call.method == "printPersonalBook") {
+                val html = call.arguments as? String
+                if (html == null || html.length > 16 * 1024 * 1024) {
+                    result.error("INVALID", "Invalid print document", null)
+                } else {
+                    val webView = android.webkit.WebView(this)
+                    webView.settings.javaScriptEnabled = false
+                    webView.settings.blockNetworkLoads = true
+                    webView.settings.allowFileAccess = false
+                    var started = false
+                    webView.webViewClient = object : android.webkit.WebViewClient() {
+                        override fun onPageFinished(view: android.webkit.WebView, url: String) {
+                            if (started) return
+                            started = true
+                            val adapter = view.createPrintDocumentAdapter("Помянник")
+                            val managed = object : android.print.PrintDocumentAdapter() {
+                                override fun onStart() = adapter.onStart()
+                                override fun onLayout(old: android.print.PrintAttributes?, next: android.print.PrintAttributes, signal: android.os.CancellationSignal, callback: LayoutResultCallback, extras: android.os.Bundle?) = adapter.onLayout(old, next, signal, callback, extras)
+                                override fun onWrite(pages: Array<android.print.PageRange>, destination: android.os.ParcelFileDescriptor, signal: android.os.CancellationSignal, callback: WriteResultCallback) = adapter.onWrite(pages, destination, signal, callback)
+                                override fun onFinish() { adapter.onFinish(); view.destroy() }
+                            }
+                            try {
+                                (getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager).print("Личный помянник", managed, null)
+                                result.success(true)
+                            } catch (error: Exception) {
+                                view.destroy()
+                                result.error("PRINT", "Не удалось открыть печать", null)
+                            }
+                        }
+                    }
+                    webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                }
             } else if (call.method == "setKeepScreenOn") {
                 if (call.arguments == true) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

@@ -1,3 +1,4 @@
+import 'commemoration_settings_page.dart';
 import '../utils/service_mode.dart';
 import '../utils/reading_plan_notifications.dart';
 import '../utils/network_diagnostics.dart';
@@ -331,6 +332,14 @@ class _SettingsPageState extends State<SettingsPage> {
     key: const PageStorageKey('settings-display'),
     padding: const EdgeInsets.only(bottom: 24),
     children: [
+      ListTile(
+        title: const Text('Имена при чтении'),
+        subtitle: const Text('Группы помянника для Псалтири и утренних молитв'),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const CommemorationSettingsPage()),
+        ),
+      ),
       ValueListenableBuilder<bool>(
         valueListenable: serviceMode,
         builder: (context, enabled, _) => SwitchListTile(
@@ -658,7 +667,12 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
       if (viewModel.isSignedIn)
-        ListTile(title: const Text('Личный план чтения'), subtitle: const Text('Очередное чтение и напоминания по дням недели'), trailing: const Icon(Icons.chevron_right), onTap: () => Navigator.of(context).pushNamed('/reading-plan')),
+        ListTile(
+          title: const Text('Личный план чтения'),
+          subtitle: const Text('Очередное чтение и напоминания по дням недели'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).pushNamed('/reading-plan'),
+        ),
       Padding(
         padding: const EdgeInsets.only(top: 20, left: 16, right: 16),
         child: Text(

@@ -23,7 +23,7 @@ const int pomyannikPageSize = 200;
 /// выпуском, — держим долго.
 Future<http.Response> fetchVocabulary() {
   return cachedFetch(
-    "pomyannik:vocabulary",
+    "pomyannik:vocabulary:categories-v2",
     () => v2Get(v2Uri("/pomyannik/vocabulary")),
     ttl: const Duration(days: 30),
     isCacheable: (body) {

@@ -175,6 +175,7 @@ class _PosledovaniePageState extends State<PosledovaniePage> {
             .then(
               (data) => Posledovanie(
                 key: data.key,
+                notice: data.notice,
                 lang: data.lang,
                 rows: communionRows(data.rows, widget.part),
               ),
@@ -217,6 +218,14 @@ class _PosledovaniePageState extends State<PosledovaniePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (data.notice != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  data.notice!,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             if (data.rows.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8.0),
