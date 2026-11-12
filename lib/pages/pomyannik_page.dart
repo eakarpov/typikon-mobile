@@ -31,6 +31,7 @@ class _BookState extends State<PomyannikPage> with WidgetsBindingObserver {
   List<Person>? persons;
   Vocabulary vocabulary = const Vocabulary();
   Map<String, dynamic> settings = {};
+  Map<String, String> groupCatalog = {};
   Object? error;
   String kind = living, group = '', query = '', view = 'edit';
   bool trash = false, busy = false;
@@ -62,6 +63,7 @@ class _BookState extends State<PomyannikPage> with WidgetsBindingObserver {
     if (owner != requestedOwner) {
       persons = null;
       settings = {};
+      groupCatalog = {};
       readingId = null;
       owner = requestedOwner;
     }
@@ -82,6 +84,11 @@ class _BookState extends State<PomyannikPage> with WidgetsBindingObserver {
         persons = (data['items'] as List)
             .map((p) => Person.fromJson(Map<String, dynamic>.from(p)))
             .toList();
+        if (data["groups"] is List)
+          groupCatalog = {
+            for (final g in data["groups"])
+              g["id"] as String: g["name"] as String,
+          };
         vocabulary = results[1] as Vocabulary;
         error = null;
         if (!trash) {
@@ -103,7 +110,7 @@ class _BookState extends State<PomyannikPage> with WidgetsBindingObserver {
             (kind == "all" || p.kind == kind) &&
             (group.isEmpty || p.groups.contains(group)) &&
             (query.isEmpty ||
-                [p.name, p.churchName, p.signature, p.relation, ...p.groups]
+                [p.name, p.churchName, p.signature, p.relation, ...p.groupNames]
                     .whereType<String>()
                     .join(' ')
                     .toLowerCase()
@@ -368,6 +375,18 @@ class _BookState extends State<PomyannikPage> with WidgetsBindingObserver {
       );
       await load();
     }
+    if (item == 'group') {
+      final name = await ask('Создать группу', 'Название группы');
+      if (name == null || name.trim().isEmpty) return;
+      await action(() async {
+        await personalBookRequest(
+          'groups',
+          method: 'POST',
+          body: {'name': name.trim()},
+        );
+        await load();
+      });
+    }
     if (item == 'backup') await backup();
     if (item == 'restore') {
       try {
@@ -407,11 +426,8 @@ class _BookState extends State<PomyannikPage> with WidgetsBindingObserver {
       final k = identity(p);
       duplicates[k] = (duplicates[k] ?? 0) + 1;
     }
-    final groups = <String>{
-      '',
-      if (group.isNotEmpty) group,
-      ...(persons ?? []).expand((p) => p.groups),
-    }.toList()..sort();
+    final groups = <String, String>{'': 'Все группы', ...groupCatalog};
+    if (group.isNotEmpty) groups.putIfAbsent(group, () => 'Группа не найдена');
     final foundIndex = names.indexWhere((p) => p.id == readingId);
     final index = foundIndex < 0 ? 0 : foundIndex;
     final current = names.isEmpty ? null : names[index < 0 ? 0 : index];
@@ -443,6 +459,7 @@ class _BookState extends State<PomyannikPage> with WidgetsBindingObserver {
                 child: Text(trash ? 'Вернуться в помянник' : 'Корзина'),
               ),
               if (!trash) ...const [
+                PopupMenuItem(value: 'group', child: Text('Создать группу')),
                 PopupMenuItem(
                   value: 'settings',
                   child: Text('Имена при чтении'),
@@ -527,11 +544,11 @@ class _BookState extends State<PomyannikPage> with WidgetsBindingObserver {
                     child: DropdownButton<String>(
                       isExpanded: true,
                       value: group,
-                      items: groups
+                      items: groups.entries
                           .map(
                             (g) => DropdownMenuItem(
-                              value: g,
-                              child: Text(g.isEmpty ? 'Все группы' : g),
+                              value: g.key,
+                              child: Text(g.value),
                             ),
                           )
                           .toList(),
@@ -660,7 +677,7 @@ class _BookState extends State<PomyannikPage> with WidgetsBindingObserver {
                                         p.signature != null)
                                       p.signature!,
                                     if (p.relation != null) p.relation!,
-                                    ...p.groups,
+                                    ...p.groupNames,
                                     if ((duplicates[identity(p)] ?? 0) > 1)
                                       'Есть похожая запись',
                                   ].join(' · '),

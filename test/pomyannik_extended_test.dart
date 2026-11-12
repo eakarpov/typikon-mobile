@@ -85,4 +85,17 @@ void main() {
       expect(copy.toInput()['rankUntil'], '2099-01-01');
     },
   );
+  test('группы передаются по ID, подписи групп остаются представлением', () {
+    final p = Person.fromJson({
+      'id': '1',
+      'name': 'Николай',
+      'groups': ['aaaaaaaaaaaaaaaaaaaaaaaa'],
+      'groupNames': ['Родные, друзья'],
+    });
+    expect(p.groups, ['aaaaaaaaaaaaaaaaaaaaaaaa']);
+    expect(p.groupNames, ['Родные, друзья']);
+    expect(p.copyWith(signature: 'Иванов').groupNames, ['Родные, друзья']);
+    expect(p.toInput()['groups'], ['aaaaaaaaaaaaaaaaaaaaaaaa']);
+    expect(p.toInput().containsKey('groupNames'), isFalse);
+  });
 }

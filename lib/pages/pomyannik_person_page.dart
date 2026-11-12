@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:typikon/components/dossier.dart';
 
 import '../apiMapper/pomyannik.dart';
+import '../apiMapper/commemoration.dart';
 import '../apiMapper/session.dart';
 import '../components/api_error_view.dart';
 import '../components/sign_in_needed.dart';
@@ -525,7 +526,8 @@ class _EditPersonState extends State<_EditPerson> {
   late final TextEditingController _churchName;
   late final TextEditingController _relation;
   late final TextEditingController _signature;
-  late final TextEditingController _groups;
+  Map<String, String> _groups = {};
+  Object? _groupsError;
   late final TextEditingController _where;
   bool _saving = false;
 
@@ -539,9 +541,25 @@ class _EditPersonState extends State<_EditPerson> {
     _name = TextEditingController(text: _draft.name);
     _churchName = TextEditingController(text: _draft.churchName ?? "");
     _signature = TextEditingController(text: _draft.signature ?? "");
-    _groups = TextEditingController(text: _draft.groups.join(", "));
+    _loadGroups();
     _relation = TextEditingController(text: _draft.relation ?? "");
     _where = TextEditingController(text: _draft.sorokoust?.where ?? "");
+  }
+
+  Future<void> _loadGroups() async {
+    try {
+      final data = await personalBookRequest('groups');
+      if (mounted)
+        setState(() {
+          _groups = {
+            for (final g in data['groups'])
+              g['id'] as String: g['name'] as String,
+          };
+          _groupsError = null;
+        });
+    } catch (e) {
+      if (mounted) setState(() => _groupsError = e);
+    }
   }
 
   @override
@@ -550,7 +568,7 @@ class _EditPersonState extends State<_EditPerson> {
     _churchName.dispose();
     _relation.dispose();
     _signature.dispose();
-    _groups.dispose();
+
     _where.dispose();
     super.dispose();
   }
@@ -624,12 +642,6 @@ class _EditPersonState extends State<_EditPerson> {
         signature: _signature.text.trim().isEmpty
             ? null
             : _signature.text.trim(),
-        groups: _groups.text
-            .split(",")
-            .map((s) => s.trim())
-            .where((s) => s.isNotEmpty)
-            .toSet()
-            .toList(),
         relation: _relation.text.trim().isEmpty ? null : _relation.text.trim(),
         sorokoust: _draft.sorokoust == null
             ? null
@@ -699,12 +711,31 @@ class _EditPersonState extends State<_EditPerson> {
                   'Фамилия, прозвище или уточнение; в молитвы и записку не идёт',
             ),
           ),
-          TextField(
-            controller: _groups,
-            decoration: const InputDecoration(
-              labelText: 'Группы через запятую',
+          const SizedBox(height: 12),
+          const Text('Группы · не более десяти'),
+          if (_groupsError != null)
+            TextButton(
+              onPressed: _loadGroups,
+              child: const Text('Не удалось загрузить группы. Повторить'),
             ),
-          ),
+          for (final g in _groups.entries)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(g.value),
+              value: _draft.groups.contains(g.key),
+              onChanged:
+                  _saving ||
+                      (!_draft.groups.contains(g.key) &&
+                          _draft.groups.length >= 10)
+                  ? null
+                  : (on) => setState(
+                      () => _draft = _draft.copyWith(
+                        groups: on == true
+                            ? [..._draft.groups, g.key]
+                            : _draft.groups.where((id) => id != g.key).toList(),
+                      ),
+                    ),
+            ),
           TextField(
             controller: _relation,
             decoration: const InputDecoration(

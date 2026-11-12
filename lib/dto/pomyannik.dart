@@ -131,6 +131,7 @@ class Person {
   final NameDay? nameDay;
   final Sorokoust? sorokoust;
   final List<String> groups;
+  final List<String> groupNames;
   final int order;
 
   const Person({
@@ -152,6 +153,7 @@ class Person {
     this.nameDay,
     this.sorokoust,
     this.groups = const [],
+    this.groupNames = const [],
     this.order = 0,
   });
 
@@ -185,6 +187,9 @@ class Person {
     sorokoust: json["sorokoust"] is Map
         ? Sorokoust.fromJson(json["sorokoust"])
         : null,
+    groupNames: json["groupNames"] is List
+        ? List<String>.from(json["groupNames"])
+        : const [],
     groups: json["groups"] is List
         ? List<String>.from(json["groups"])
         : const [],
@@ -250,6 +255,7 @@ class Person {
     nameDay: nameDay == _keep ? this.nameDay : nameDay as NameDay?,
     sorokoust: sorokoust == _keep ? this.sorokoust : sorokoust as Sorokoust?,
     groups: groups ?? this.groups,
+    groupNames: groupNames,
     order: order,
   );
 }

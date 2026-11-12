@@ -98,10 +98,12 @@ class _State extends State<CommemorationSettingsPage> {
     final selection = Map<String, dynamic>.from(data!['settings'][place]);
     final morning = place.startsWith('morning-');
     final kind = place == 'morning-living' ? 'living' : 'departed';
-    final groups = (data!['groups'] as List)
-        .map((g) => g['name'] as String)
-        .toSet();
-    if (selection['mode'] == 'group') groups.add(selection['group']);
+    final groups = <String, String>{
+      for (final g in data!['groups'] as List)
+        g['id'] as String: g['name'] as String,
+    };
+    if (selection['mode'] == 'group')
+      groups.putIfAbsent(selection['group'], () => 'Группа не найдена');
     final value = selection['mode'] == 'group'
         ? 'group:${selection['group']}'
         : selection['mode'] as String;
@@ -141,10 +143,10 @@ class _State extends State<CommemorationSettingsPage> {
                   value: 'departed',
                   child: Text('Все имена о упокоении'),
                 ),
-              for (final group in groups)
+              for (final group in groups.entries)
                 DropdownMenuItem(
-                  value: 'group:$group',
-                  child: Text('Группа: $group'),
+                  value: 'group:${group.key}',
+                  child: Text('Группа: ${group.value}'),
                 ),
             ],
           ),

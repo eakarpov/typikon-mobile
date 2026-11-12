@@ -125,4 +125,39 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('фильтр группы показывает название и передаёт ID', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PomyannikPage(
+          null,
+          bookLoader: (_) async => {
+            'items': [
+              {
+                'id': '1',
+                'name': 'Николай',
+                'groups': ['aaaaaaaaaaaaaaaaaaaaaaaa'],
+                'groupNames': ['Родные, друзья'],
+              },
+            ],
+            'groups': [
+              {'id': 'aaaaaaaaaaaaaaaaaaaaaaaa', 'name': 'Родные, друзья'},
+              {'id': 'bbbbbbbbbbbbbbbbbbbbbbbb', 'name': 'Пустая'},
+            ],
+            'settings': {},
+          },
+          vocabularyLoader: () async => const Vocabulary(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('aaaaaaaaaaaaaaaaaaaaaaaa'), findsNothing);
+    await tester.tap(find.text('Все группы'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Пустая').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Николай'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
