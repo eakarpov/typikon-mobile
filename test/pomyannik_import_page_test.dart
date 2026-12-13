@@ -12,20 +12,28 @@ import 'package:typikon/pages/pomyannik_import_page.dart';
 /// видно и можно снять, не то же, что догадка, записанная молча.
 void main() {
   final vocabulary = Vocabulary.fromJson(
-    jsonDecode(File("test/fixtures/pomyannik_vocabulary.json").readAsStringSync()),
+    jsonDecode(
+      File("test/fixtures/pomyannik_vocabulary.json").readAsStringSync(),
+    ),
   );
 
   Future<void> pump(WidgetTester tester, {String kind = living}) =>
-      tester.pumpWidget(MaterialApp(
-        home: PomyannikImportPage(kind: kind, vocabulary: vocabulary),
-      ));
+      tester.pumpWidget(
+        MaterialApp(
+          home: PomyannikImportPage(
+            kind: kind,
+            vocabulary: vocabulary,
+            groupsLoader: () async => {"groups": []},
+          ),
+        ),
+      );
 
   /// Искать в строках разбора, а не по всему экрану: тот же текст лежит и в
   /// поле ввода, откуда его разбирали.
   Finder inRows(String text) => find.descendant(
-        of: find.byType(ListTile),
-        matching: find.textContaining(text),
-      );
+    of: find.byType(ListTile),
+    matching: find.textContaining(text),
+  );
 
   Future<void> parse(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(TextField).first, text);
@@ -65,12 +73,17 @@ void main() {
     expect(find.text("Вписать 2"), findsOneWidget);
   });
 
-  testWidgets("заголовки столбцов сосчитаны, а не пропали молча", (tester) async {
+  testWidgets("заголовки столбцов сосчитаны, а не пропали молча", (
+    tester,
+  ) async {
     await pump(tester);
     await parse(tester, "О здравии:\nИоанна\nМарии");
 
     expect(find.text("Вписать 2"), findsOneWidget);
-    expect(find.textContaining("Заголовки столбцов пропущены: 1"), findsOneWidget);
+    expect(
+      find.textContaining("Заголовки столбцов пропущены: 1"),
+      findsOneWidget,
+    );
   });
 
   testWidgets("столбец берётся у вкладки, а не угадывается", (tester) async {

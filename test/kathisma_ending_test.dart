@@ -1,3 +1,4 @@
+import 'package:typikon/store/psalter_prayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_redux/flutter_redux.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,7 +103,7 @@ void main() {
     },
   );
   for (final n in [1, 6, 17, 20]) {
-    testWidgets('обычная кафизма $n получает своё окончание без входа', (
+    testWidgets('кафизма $n с молитвами получает своё окончание без входа', (
       tester,
     ) async {
       final calls = <int>[];
@@ -112,6 +113,8 @@ void main() {
           child: MaterialApp(
             home: KathismaPage(
               number: n,
+              departed: true,
+              prayersLoader: (_) async => const PsalterNamedPrayers(),
               loadChapter: chapter,
               endingLoader: (number) {
                 calls.add(number);
@@ -138,6 +141,8 @@ void main() {
           child: MaterialApp(
             home: PsalterSerialPage(
               chapter: pair.$1,
+              departed: true,
+              prayersLoader: (_) async => const PsalterNamedPrayers(),
               loadChapter: chapter,
               endingLoader: (number) {
                 calls.add(number);

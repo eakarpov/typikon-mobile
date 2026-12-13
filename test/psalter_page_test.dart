@@ -198,8 +198,11 @@ void main() {
       await pumpForNav(tester);
 
       expect(find.text("О усопших"), findsOneWidget);
-      expect(find.text("Чтение с поминовением"), findsOneWidget);
-      expect(find.textContaining("имена на славах, тропари"), findsOneWidget);
+      expect(find.text("С тропарями и молитвами"), findsOneWidget);
+      expect(
+        find.textContaining("Тропари и молитвы после каждой кафизмы"),
+        findsOneWidget,
+      );
       expect(find.text("Сорокоуст"), findsOneWidget);
       expect(find.text("Неусыпаемая Псалтирь"), findsOneWidget);
       // Режим по умолчанию выключен.

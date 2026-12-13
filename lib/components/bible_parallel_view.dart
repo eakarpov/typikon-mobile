@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../dto/bible.dart';
@@ -208,6 +209,7 @@ class BibleParallelView extends StatelessWidget {
                         bibleScript(edition.language),
                         readerScript(context),
                       ),
+                      fontFamilyFallback: readingFontFallbacks,
                       fontSize: fontSize,
                       color: color,
                     ),

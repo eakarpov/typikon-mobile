@@ -39,6 +39,25 @@ void main() {
     return store;
   }
 
+  testWidgets('scrollable tabs and their content start at the screen edge', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(
+      tester.widget<TabBar>(find.byType(TabBar)).tabAlignment,
+      TabAlignment.start,
+    );
+    expect(
+      tester.getTopLeft(find.text('Отображение')).dx,
+      lessThanOrEqualTo(20),
+    );
+    final firstTile = find.widgetWithText(ListTile, 'Имена при чтении');
+    expect(
+      tester.getTopLeft(firstTile).dy,
+      closeTo(tester.getBottomLeft(find.byType(AppBar)).dy, 1),
+    );
+  });
+
   testWidgets(
     'switching tabs retains display and offline preferences on a narrow screen',
     (tester) async {

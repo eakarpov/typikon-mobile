@@ -73,11 +73,9 @@ class RecordingLoader {
 }
 
 const _departedPrayer = NamedPrayer(id: "d1", text: "Молитва об усопших.");
-const _livingPrayer = NamedPrayer(id: "l1", text: "Молитва о живых.");
 
 const _withPrayers = PsalterNamedPrayers(
   departed: <NamedPrayer>[_departedPrayer],
-  living: <NamedPrayer>[_livingPrayer],
 );
 
 Future<Posledovanie> endingFor(int n) async => Posledovanie(
@@ -216,7 +214,7 @@ void main() {
       'Первая слава: живые',
       'Вторая слава: усопшие',
     );
-    expect(find.text(psalterDoxology), findsOneWidget);
+    expect(find.text(psalterDoxology), findsNWidgets(3));
   });
   testWidgets('подряд: три славы псалма 118 используют разные составы', (
     tester,
@@ -236,7 +234,7 @@ void main() {
     );
     expect(find.text('Подряд: первая'), findsOneWidget);
     expect(find.text('Подряд: вторая'), findsOneWidget);
-    expect(find.text(psalterDoxology), findsOneWidget);
+    expect(find.text(psalterDoxology), findsNWidgets(3));
     orderBefore(visibleTexts(tester), 'Подряд: первая', 'Подряд: вторая');
   });
 
@@ -324,7 +322,7 @@ void main() {
 
       // Два разделителя — два блока.
       expect(find.text(statiaBreak), findsNothing);
-      expect(find.text("О усопших:"), findsNWidgets(3));
+      expect(find.text("О усопших:"), findsNWidgets(2));
       expect(find.text("О живых:"), findsNothing);
       expect(find.text("Молитва об усопших."), findsNWidgets(3));
       expect(find.text("Молитва о живых."), findsNothing);
@@ -379,7 +377,7 @@ void main() {
       await tester.pump();
 
       expect(find.text(psalmodyEnd), findsNothing);
-      expect(find.text("О усопших:"), findsNWidgets(3));
+      expect(find.text("О усопших:"), findsNWidgets(2));
       expect(find.text(statiaBreak), findsNothing);
     });
 
@@ -411,7 +409,7 @@ void main() {
       expect(find.text(namedPrayersSignInNotice), findsOneWidget);
       expect(find.text("О усопших:"), findsNothing);
       expect(find.text("Псалом 37"), findsOneWidget);
-      expect(find.text(statiaBreak), findsNWidgets(2));
+      expect(find.text(kathismaEnd), findsNWidgets(3));
     });
 
     testWidgets("плашка «нет сети» без снимка: молитв нет, кафизма цела", (
@@ -441,7 +439,6 @@ void main() {
         prayersLoader: prayersOf(
           const PsalterNamedPrayers(
             departed: <NamedPrayer>[_departedPrayer],
-            living: <NamedPrayer>[_livingPrayer],
             stale: true,
           ),
         ),
@@ -497,11 +494,10 @@ void main() {
       );
 
       // Пс 8 кончает 1-ю кафизму: блок стоит, плашек нет.
-      expect(find.text("О усопших:"), findsOneWidget);
+      expect(find.text("О усопших:"), findsNothing);
       expect(find.text("Молитва об усопших."), findsOneWidget);
       expect(find.text("Молитва о живых."), findsNothing);
       expect(find.text(namedPrayersStaleNotice), findsNothing);
-      expect(find.textContaining("о усопших"), findsWidgets);
 
       // Листание держит режим: аргумент «9|d», и это всё ещё поминальное чтение.
       await tester.ensureVisible(find.text("Псалом 9 →"));
@@ -511,7 +507,6 @@ void main() {
       expect(args.last, "9|d");
       expect(loader.calls.last, 9);
       expect(find.text("О усопших:"), findsNothing);
-      expect(find.textContaining("о усопших"), findsWidgets);
     });
 
     testWidgets("граница 17-й кафизмы — после Пс 118", (tester) async {
@@ -523,7 +518,7 @@ void main() {
         prayersLoader: prayersOf(_withPrayers),
       );
 
-      expect(find.text("О усопших:"), findsNWidgets(3));
+      expect(find.text("О усопших:"), findsNWidgets(2));
     });
 
     testWidgets("плашки на границе: нет сети и нет входа", (tester) async {

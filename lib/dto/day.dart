@@ -1,4 +1,5 @@
 import 'package:typikon/dto/pericope.dart';
+import 'day_reading_details.dart';
 
 export 'package:typikon/dto/pericope.dart';
 
@@ -57,6 +58,7 @@ class DayTextsPart {
   final Pericope? pericope;
   final String cite;
   final String description;
+  final DayReadingDetails details;
 
   const DayTextsPart({
     required this.text,
@@ -64,9 +66,12 @@ class DayTextsPart {
     this.pericope,
     this.cite = "",
     this.description = "",
+    this.details = const DayReadingDetails(),
   });
 
   bool get isPericope => pericope != null;
+  bool get isVisible => isPericope || text != null || description.isNotEmpty ||
+      details.assignment != null || details.continuous != null;
 
   factory DayTextsPart.fromJson(Map<String, dynamic> json) {
     final rawText = json["text"];
@@ -82,6 +87,7 @@ class DayTextsPart {
       pericope: Pericope.fromJson(json["pericope"]),
       cite: json["cite"] ?? "",
       description: json["description"] ?? "",
+      details: DayReadingDetails.fromJson(json),
     );
   }
 }
@@ -148,6 +154,10 @@ class DayTexts {
 
   /// Места службы по порядку, и только непустые: сервер пустых не присылает.
   final List<DaySection> readings;
+
+  Map<String, List<Pericope>> get memoryReadings => readingsByMemory(
+    readings.expand((section) => section.items.map((item) => (item.details.assignment, item.pericope))),
+  );
 
   const DayTexts({
     required this.id,

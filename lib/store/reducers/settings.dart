@@ -5,6 +5,9 @@ import '../models/models.dart';
 
 final settingsReducer = combineReducers<Settings>([
   TypedReducer<Settings, SettingsRestoredAction>(_restored),
+  TypedReducer<Settings, ChangeQuickAccessAction>(
+    (state, action) => state.copyWith(quickAccess: action.ids),
+  ),
   TypedReducer<Settings, ChangeFontSizeAction>(_changeFontSize),
   TypedReducer<Settings, ChangeLineHeightAction>(_changeLineHeight),
   TypedReducer<Settings, ChangeReminderSourceAction>(_changeReminderSource),
@@ -20,7 +23,8 @@ final settingsReducer = combineReducers<Settings>([
   TypedReducer<Settings, ResetReadingColorsAction>(_resetReadingColors),
 ]);
 
-Settings _restored(Settings state, SettingsRestoredAction action) => action.settings;
+Settings _restored(Settings state, SettingsRestoredAction action) =>
+    action.settings;
 
 Settings _changeFontSize(Settings state, ChangeFontSizeAction action) {
   return state.copyWith(fontSize: action.fontSize);
@@ -34,7 +38,10 @@ Settings _changeScript(Settings state, ChangeScriptAction action) {
   return state.copyWith(script: action.script);
 }
 
-Settings _changeReminderSource(Settings state, ChangeReminderSourceAction action) {
+Settings _changeReminderSource(
+  Settings state,
+  ChangeReminderSourceAction action,
+) {
   return state.copyWith(reminderSource: action.reminderSource);
 }
 
@@ -46,7 +53,10 @@ Settings _changeReadingAlign(Settings state, ChangeReadingAlignAction action) {
   return state.copyWith(readingAlign: action.readingAlign);
 }
 
-Settings _changeReadingMeasure(Settings state, ChangeReadingMeasureAction action) {
+Settings _changeReadingMeasure(
+  Settings state,
+  ChangeReadingMeasureAction action,
+) {
   // `null` здесь — «во всю ширину», а не «не меняем»: обычный copyWith такое
   // значение проглотил бы, и ширину нельзя было бы вернуть в полную.
   return state.copyWith(
@@ -59,7 +69,10 @@ Settings _changeFontColor(Settings state, ChangeFontColorAction action) {
   return state.copyWith(fontColor: action.fontColor);
 }
 
-Settings _changeBackgroundColor(Settings state, ChangeBackgroundColorAction action) {
+Settings _changeBackgroundColor(
+  Settings state,
+  ChangeBackgroundColorAction action,
+) {
   return state.copyWith(backgroundColor: action.backgroundColor);
 }
 
@@ -71,7 +84,10 @@ Settings _changePreloadTexts(Settings state, ChangePreloadTextsAction action) {
   return state.copyWith(preloadTexts: action.preloadTexts);
 }
 
-Settings _changeBibleEditions(Settings state, ChangeBibleEditionsAction action) {
+Settings _changeBibleEditions(
+  Settings state,
+  ChangeBibleEditionsAction action,
+) {
   return state.copyWith(bibleEditions: action.bibleEditions);
 }
 
@@ -92,5 +108,6 @@ Settings _resetReadingColors(Settings state, ResetReadingColorsAction action) {
     showAccents: state.showAccents,
     bibleEditions: state.bibleEditions,
     script: state.script,
+    quickAccess: state.quickAccess,
   );
 }

@@ -19,6 +19,8 @@
 /// каким спросили («вера» → «ве́ра»), — и показ обязан это оговорить.
 library;
 
+import '../fonts/reading_fonts.dart';
+
 /// Что выбрал читатель. Хранится строкой в настройках.
 const String scriptAsSource = "source";
 const String scriptCivil = "civil";
@@ -45,17 +47,21 @@ bool convertsScript(TextScript source, String setting) =>
 
 /// Текст тем письмом, какое выбрал читатель.
 String presentScript(String text, TextScript source, String setting) {
-  if (source == TextScript.church && setting == scriptCivil) return toCivil(text);
-  if (source == TextScript.civil && setting == scriptChurch) return toChurch(text);
+  if (source == TextScript.church && setting == scriptCivil)
+    return toCivil(text);
+  if (source == TextScript.civil && setting == scriptChurch)
+    return toChurch(text);
   return text;
 }
 
 /// Шрифт под письмо. Уставу нужен Monomakh: в OldStandard нет узкого «ᲂ»
 /// (U+1C82), и «ᲂу҆» осыпалось бы квадратом. Гражданке — OldStandard.
 String presentFont(String font, TextScript source, String setting) {
-  if (source == TextScript.church && setting == scriptCivil) return "OldStandard";
-  if (source == TextScript.civil && setting == scriptChurch) return "Monomakh";
-  return font;
+  if (source == TextScript.church && setting == scriptCivil)
+    return readingFonts.resolve("OldStandard");
+  if (source == TextScript.civil && setting == scriptChurch)
+    return readingFonts.resolve("Monomakh");
+  return readingFonts.resolve(font);
 }
 
 // --- Разметка -------------------------------------------------------------------
@@ -147,49 +153,78 @@ bool _isUpper(String letter) => letter != letter.toLowerCase();
 // --- Из устава в гражданку -------------------------------------------------------
 
 const Map<String, String> _toCivilLetters = {
-  "ѣ": "е", "Ѣ": "Е",
-  "і": "и", "І": "И",
-  "ї": "и", "Ї": "И",
-  "ѡ": "о", "Ѡ": "О",
-  "ѻ": "о", "Ѻ": "О",
-  "ꙍ": "о", "Ꙍ": "О",
-  "ꙩ": "о", "ꙫ": "о", "ꙭ": "о", "ꙮ": "о",
-  "ѽ": "о", "Ѽ": "О",
-  "ѿ": "от", "Ѿ": "От",
-  "ꙋ": "у", "Ꙋ": "У",
-  "ѹ": "у", "Ѹ": "У",
-  "ѫ": "у", "Ѫ": "У",
-  "ѭ": "ю", "Ѭ": "Ю",
-  "ꙗ": "я", "Ꙗ": "Я",
-  "ѧ": "я", "Ѧ": "Я",
-  "ѥ": "е", "Ѥ": "Е",
-  "є": "е", "Є": "Е",
-  "ѳ": "ф", "Ѳ": "Ф",
-  "ѯ": "кс", "Ѯ": "Кс",
-  "ѱ": "пс", "Ѱ": "Пс",
-  "ѕ": "з", "Ѕ": "З",
-  "ꙁ": "з", "Ꙁ": "З",
-  "ꙃ": "з", "Ꙃ": "З",
-  "ꙑ": "ы", "Ꙑ": "Ы",
-  "ⸯ": "ъ", "ꙿ": "ъ",
+  "ѣ": "е",
+  "Ѣ": "Е",
+  "і": "и",
+  "І": "И",
+  "ї": "и",
+  "Ї": "И",
+  "ѡ": "о",
+  "Ѡ": "О",
+  "ѻ": "о",
+  "Ѻ": "О",
+  "ꙍ": "о",
+  "Ꙍ": "О",
+  "ꙩ": "о",
+  "ꙫ": "о",
+  "ꙭ": "о",
+  "ꙮ": "о",
+  "ѽ": "о",
+  "Ѽ": "О",
+  "ѿ": "от",
+  "Ѿ": "От",
+  "ꙋ": "у",
+  "Ꙋ": "У",
+  "ѹ": "у",
+  "Ѹ": "У",
+  "ѫ": "у",
+  "Ѫ": "У",
+  "ѭ": "ю",
+  "Ѭ": "Ю",
+  "ꙗ": "я",
+  "Ꙗ": "Я",
+  "ѧ": "я",
+  "Ѧ": "Я",
+  "ѥ": "е",
+  "Ѥ": "Е",
+  "є": "е",
+  "Є": "Е",
+  "ѳ": "ф",
+  "Ѳ": "Ф",
+  "ѯ": "кс",
+  "Ѯ": "Кс",
+  "ѱ": "пс",
+  "Ѱ": "Пс",
+  "ѕ": "з",
+  "Ѕ": "З",
+  "ꙁ": "з",
+  "Ꙁ": "З",
+  "ꙃ": "з",
+  "Ꙃ": "З",
+  "ꙑ": "ы",
+  "Ꙑ": "Ы",
+  "ⸯ": "ъ",
+  "ꙿ": "ъ",
 };
 
 const String _consonants = "бвгджзклмнпрстфхцчшщБВГДЖЗКЛМНПРСТФХЦЧШЩ";
 
 /// Из устава — в гражданку, как набран певческий корпус.
 String toCivil(String text) => _outsideMarkup(text, (plain) {
-      final buffer = StringBuffer();
-      for (final (token, isWord) in _tokens(plain)) {
-        buffer.write(isWord ? _wordToCivil(token) : token);
-      }
-      return buffer.toString();
-    });
+  final buffer = StringBuffer();
+  for (final (token, isWord) in _tokens(plain)) {
+    buffer.write(isWord ? _wordToCivil(token) : token);
+  }
+  return buffer.toString();
+});
 
 String _wordToCivil(String word) {
   // Под титлом — сокращение. Раскрыть его без словаря нельзя, а раскрыв
   // наугад, мы напечатали бы слово, которого в книге нет. Остаётся как есть:
   // знаки его OldStandard рисует.
-  if (word.runes.any((code) => code == 0x0483 || code == 0x0487 || _isSuperscriptLetter(code))) {
+  if (word.runes.any(
+    (code) => code == 0x0483 || code == 0x0487 || _isSuperscriptLetter(code),
+  )) {
     return word;
   }
 
@@ -201,7 +236,8 @@ String _wordToCivil(String word) {
   if (clusters.length > 1) {
     final first = clusters[0].base;
     final second = clusters[1].base;
-    if ((first == "ᲂ" || first == "о" || first == "О") && (second == "у" || second == "ꙋ")) {
+    if ((first == "ᲂ" || first == "о" || first == "О") &&
+        (second == "у" || second == "ꙋ")) {
       final upper = first == "О";
       clusters[1].base = upper ? "У" : "у";
       clusters[1].marks.insertAll(0, clusters[0].marks);
@@ -217,7 +253,9 @@ String _wordToCivil(String word) {
     if (base == "ѵ" || base == "Ѵ" || base == "ѷ" || base == "Ѷ") {
       final previous = i > 0 ? clusters[i - 1].base.toLowerCase() : "";
       final asV = previous == "а" || previous == "е" || previous == "є";
-      cluster.base = asV ? (_isUpper(base) ? "В" : "в") : (_isUpper(base) ? "И" : "и");
+      cluster.base = asV
+          ? (_isUpper(base) ? "В" : "в")
+          : (_isUpper(base) ? "И" : "и");
     } else if (base == "ᲂ") {
       cluster.base = "о";
     } else {
@@ -260,27 +298,29 @@ const String _vowels = "аеёиоуыэюяіАЕЁИОУЫЭЮЯІ";
 
 /// Из гражданки — в устав, насколько это выводится из самого написания.
 String toChurch(String text) => _outsideMarkup(text, (plain) {
-      final tokens = _tokens(plain);
-      final buffer = StringBuffer();
-      for (var i = 0; i < tokens.length; i++) {
-        final (token, isWord) = tokens[i];
-        if (!isWord) {
-          buffer.write(token);
-          continue;
-        }
-        // Вария вместо оксии на конечном слоге — если за словом идёт другое
-        // слово, а не знак препинания и не конец строки.
-        final beforeWord = i + 2 < tokens.length &&
-            tokens[i + 2].$2 &&
-            tokens[i + 1].$1.trim().isEmpty;
-        buffer.write(_wordToChurch(token, beforeWord: beforeWord));
-      }
-      return buffer.toString();
-    });
+  final tokens = _tokens(plain);
+  final buffer = StringBuffer();
+  for (var i = 0; i < tokens.length; i++) {
+    final (token, isWord) = tokens[i];
+    if (!isWord) {
+      buffer.write(token);
+      continue;
+    }
+    // Вария вместо оксии на конечном слоге — если за словом идёт другое
+    // слово, а не знак препинания и не конец строки.
+    final beforeWord =
+        i + 2 < tokens.length &&
+        tokens[i + 2].$2 &&
+        tokens[i + 1].$1.trim().isEmpty;
+    buffer.write(_wordToChurch(token, beforeWord: beforeWord));
+  }
+  return buffer.toString();
+});
 
 String _wordToChurch(String word, {required bool beforeWord}) {
   final clusters = _clusters(word);
-  if (clusters.isEmpty || !clusters.any((c) => c.base.runes.any(_isCyrillicLetter))) {
+  if (clusters.isEmpty ||
+      !clusters.any((c) => c.base.runes.any(_isCyrillicLetter))) {
     return word;
   }
 
@@ -289,7 +329,8 @@ String _wordToChurch(String word, {required bool beforeWord}) {
   // Предлоги пишутся своими буквами.
   if (bare == "от") {
     final upper = _isUpper(clusters.first.base);
-    return (upper ? "Ѿ" : "ѿ") + String.fromCharCodes(clusters.expand((c) => c.marks));
+    return (upper ? "Ѿ" : "ѿ") +
+        String.fromCharCodes(clusters.expand((c) => c.marks));
   }
   if (bare == "о") {
     clusters.first.base = _isUpper(clusters.first.base) ? "Ѡ" : "ѡ";
@@ -298,14 +339,16 @@ String _wordToChurch(String word, {required bool beforeWord}) {
   // «і» перед гласной: «Іисусъ», «Марія».
   for (var i = 0; i + 1 < clusters.length; i++) {
     final base = clusters[i].base;
-    if ((base == "и" || base == "И") && _vowels.contains(clusters[i + 1].base)) {
+    if ((base == "и" || base == "И") &&
+        _vowels.contains(clusters[i + 1].base)) {
       clusters[i].base = base == "И" ? "І" : "і";
     }
   }
 
   // Ер после конечной согласной: «грехъ», «въ».
   if (_consonants.contains(clusters.last.base)) {
-    final allUpper = clusters.length > 1 && clusters.every((c) => _isUpper(c.base));
+    final allUpper =
+        clusters.length > 1 && clusters.every((c) => _isUpper(c.base));
     clusters.add(_Cluster(allUpper ? "Ъ" : "ъ"));
   }
 
@@ -340,7 +383,9 @@ String _wordToChurch(String word, {required bool beforeWord}) {
 }
 
 bool _isCyrillicLetter(int code) =>
-    (code >= 0x0400 && code <= 0x052F) || (code >= 0x1C80 && code <= 0x1C88) || (code >= 0xA640 && code <= 0xA69F);
+    (code >= 0x0400 && code <= 0x052F) ||
+    (code >= 0x1C80 && code <= 0x1C88) ||
+    (code >= 0xA640 && code <= 0xA69F);
 
 /// Письмо издания Библии. Уставом набраны только `cu`: `ro_cyr` — румынский
 /// кириллицей, а не церковнославянский, и переписывать его нельзя.

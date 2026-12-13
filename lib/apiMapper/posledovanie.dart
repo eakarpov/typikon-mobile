@@ -1,3 +1,4 @@
+import '../utils/commemoration_day.dart';
 import 'dart:convert';
 import 'commemoration.dart';
 import '../store/store.dart' show appStore;
@@ -20,12 +21,13 @@ Future<Posledovanie> getPosledovanie(
 }) async {
   String? notice;
   final owner = appStore?.state.auth.userId;
-  if (key == 'utrennie' && owner != null) {
+  if ((key == 'utrennie' || key == 'na-son') && owner != null) {
     final prefs = await SharedPreferences.getInstance();
-    final cacheKey = 'commemoration.morning.$owner.$lang.$gender';
+    final moment = key == 'utrennie' ? 'morning' : 'evening';
+    final cacheKey = 'commemoration.$moment.$owner.v2.$lang.$gender';
     try {
       final data = await personalBookRequest(
-        'morning?lang=$lang&gender=$gender',
+        '$moment?lang=$lang&gender=$gender',
       );
       if (owner != appStore?.state.auth.userId)
         throw const SessionExpiredException();
@@ -39,8 +41,11 @@ Future<Posledovanie> getPosledovanie(
       final raw = prefs.getString(cacheKey);
       if (raw != null) {
         try {
+          final saved = Map<String, dynamic>.from(jsonDecode(raw));
+          if (!currentCommemorationSnapshot(saved))
+            throw const FormatException('Порция другого дня');
           return Posledovanie.fromJson({
-            ...Map<String, dynamic>.from(jsonDecode(raw)),
+            ...saved,
             'notice':
                 'Имена не обновлены (нет сети); показан сохранённый состав.',
           });

@@ -38,6 +38,21 @@ Future<http.Response> fetchLastTexts() {
   );
 }
 
+/// Общее количество и одна запись из выборки для уведомления.
+Future<http.Response> fetchUpdatedTexts({
+  DateTime? since,
+  String? id,
+  int offset = 0,
+}) => v2Get(
+  v2Uri('/texts', {
+    'sort': 'updated',
+    'limit': '1',
+    if (since != null) 'updatedSince': since.toUtc().toIso8601String(),
+    if (id != null) 'ids': id,
+    if (offset > 0) 'offset': '$offset',
+  }),
+);
+
 /// Текст с расставленными ударениями.
 ///
 /// **Отдельный ключ кэша, а не общий с книжным текстом.** Иначе размеченный вид

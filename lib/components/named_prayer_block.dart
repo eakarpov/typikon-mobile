@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../dto/prayer_text.dart';
-import '../domain/psalter.dart' show psalterDoxology;
+import '../domain/psalter.dart' show psalterDoxology, kathismaEnd;
 import '../store/psalter_prayers.dart';
 import '../utils/reading_style.dart';
+import '../components/script_toggle.dart';
+import '../utils/script_convert.dart';
 
 /// Тексты плашек — одним местом: их сверяют тесты и локализация их не ждёт.
 const String namedPrayersStaleNotice =
@@ -26,12 +28,14 @@ class NamedPrayerBlock extends StatelessWidget {
     this.prayers, {
     super.key,
     this.showNotice = true,
+    this.lastSlava = false,
     this.onRetry,
     this.fallbackText = psalterDoxology,
   });
 
   final PsalterNamedPrayers prayers;
   final String fallbackText;
+  final bool lastSlava;
 
   /// Плашку показывает только первый блок на экране: повторять «имена не
   /// обновлены» после каждой из трёх слав — значит задушить этим самым славы.
@@ -39,12 +43,30 @@ class NamedPrayerBlock extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const ReadingText(psalterDoxology),
+      const ReadingText(kathismaEnd),
+      _commemoration(context),
+    ],
+  );
+
+  Widget _commemoration(BuildContext context) {
+    final fallback = lastSlava
+        ? const SizedBox.shrink()
+        : const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ReadingText('Слава Отцу и Сыну и Святому Духу.'),
+              ReadingText('И ныне и присно и во веки веков. Аминь.'),
+            ],
+          );
     if (prayers.signInNeeded || prayers.unavailable || prayers.accessDenied) {
-      if (!showNotice) return ReadingText(fallbackText);
+      if (!showNotice) return fallback;
       return Column(
         children: [
-          ReadingText(fallbackText),
+          fallback,
           _Notice(
             prayers.signInNeeded
                 ? namedPrayersSignInNotice
@@ -55,7 +77,7 @@ class NamedPrayerBlock extends StatelessWidget {
           if (prayers.signInNeeded)
             TextButton(
               onPressed: () async {
-                await Navigator.pushNamed(context, '/settings');
+                await Navigator.pushNamed(context, '/account');
                 if (context.mounted) onRetry?.call();
               },
               child: const Text('Войти'),
@@ -65,7 +87,7 @@ class NamedPrayerBlock extends StatelessWidget {
         ],
       );
     }
-    if (!prayers.hasPrayers) return ReadingText(fallbackText);
+    if (!prayers.hasPrayers) return fallback;
     final small = Theme.of(context).textTheme.bodySmall;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10.0),
@@ -78,8 +100,8 @@ class NamedPrayerBlock extends StatelessWidget {
               child: Text(namedPrayersStaleNotice, style: small),
             ),
           const ReadingText('Слава Отцу и Сыну и Святому Духу.'),
-          _Group("О здравии:", prayers.living),
-          _Group("О усопших:", prayers.departed),
+          _Group(lastSlava ? "" : "О здравии:", prayers.living),
+          _Group(lastSlava ? "" : "О усопших:", prayers.departed),
           const ReadingText('И ныне и присно и во веки веков. Аминь.'),
           if (showNotice && onRetry != null)
             TextButton(onPressed: onRetry, child: const Text('Обновить имена')),
@@ -101,24 +123,25 @@ class _Group extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (prayers.isEmpty) return const SizedBox.shrink();
-    final primary = Theme.of(context).colorScheme.primary;
+    final rubric = readingRubricColor(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2.0),
-            child: Text(
-              heading,
-              style: TextStyle(
-                fontFamily: "OldStandard",
-                fontSize: readingFontSize(context) * 0.9,
-                fontStyle: FontStyle.italic,
-                color: primary,
+          if (heading.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2.0),
+              child: Text(
+                heading,
+                style: TextStyle(
+                  fontFamily: "OldStandard",
+                  fontSize: readingFontSize(context) * 0.9,
+                  fontStyle: FontStyle.italic,
+                  color: rubric,
+                ),
               ),
             ),
-          ),
           for (final prayer in prayers) ...<Widget>[
             if ((prayer.title ?? "").isNotEmpty)
               Text(
@@ -127,7 +150,7 @@ class _Group extends StatelessWidget {
                   context,
                 ).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
               ),
-            ReadingText(prayer.text, churchSlavonic: true),
+            _PrayerText(prayer),
           ],
         ],
       ),
@@ -156,6 +179,57 @@ class _Notice extends StatelessWidget {
             color: readingTextColor(context),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PrayerText extends StatelessWidget {
+  const _PrayerText(this.prayer);
+  final NamedPrayer prayer;
+  @override
+  Widget build(BuildContext context) {
+    if (prayer.italic.isEmpty)
+      return ReadingText(prayer.text, churchSlavonic: true);
+    final script = readerScript(context);
+    final style = readingTextStyle(context, churchSlavonic: true);
+    final spans = <TextSpan>[];
+    var remaining = prayer.text;
+    while (remaining.isNotEmpty) {
+      String? target;
+      var index = remaining.length;
+      for (final phrase in prayer.italic) {
+        if (phrase.isEmpty) continue;
+        final at = remaining.indexOf(phrase);
+        if (at >= 0 && at < index) {
+          index = at;
+          target = phrase;
+        }
+      }
+      if (index > 0)
+        spans.add(
+          TextSpan(
+            text: presentScript(
+              remaining.substring(0, index),
+              TextScript.church,
+              script,
+            ),
+          ),
+        );
+      if (target == null) break;
+      spans.add(
+        TextSpan(
+          text: presentScript(target, TextScript.church, script),
+          style: const TextStyle(fontStyle: FontStyle.italic),
+        ),
+      );
+      remaining = remaining.substring(index + target.length);
+    }
+    return Text.rich(
+      TextSpan(children: spans),
+      textAlign: readingTextAlign(context),
+      style: style.copyWith(
+        fontFamily: presentFont(style.fontFamily!, TextScript.church, script),
       ),
     );
   }

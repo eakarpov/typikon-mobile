@@ -1,3 +1,4 @@
+import '../apiMapper/commemoration.dart';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
@@ -24,7 +25,13 @@ import '../utils/pomyannik_import.dart';
 /// **Столбец берётся у вкладки, а не угадывается.** На бумаге помянник
 /// разграфлён надвое, и вписывают подряд в свой столбец; тот же порядок и здесь.
 class PomyannikImportPage extends StatefulWidget {
-  const PomyannikImportPage({super.key, required this.kind, this.vocabulary});
+  const PomyannikImportPage({
+    super.key,
+    required this.kind,
+    this.vocabulary,
+    this.groupsLoader,
+    this.writer,
+  });
 
   /// `living` или `departed` — вкладка, с которой пришли.
   final String kind;
@@ -32,6 +39,8 @@ class PomyannikImportPage extends StatefulWidget {
   /// Подменяется тестом: словарь чинов приходит по сети, а разбор без него
   /// проверять нечем. В приложении всегда `null` — словарь берётся с сервера.
   final Vocabulary? vocabulary;
+  final Future<Map<String, dynamic>> Function()? groupsLoader;
+  final Future<void> Function(List<Map<String, dynamic>> rows)? writer;
 
   @override
   State<PomyannikImportPage> createState() => _PomyannikImportPageState();
@@ -42,6 +51,10 @@ class _PomyannikImportPageState extends State<PomyannikImportPage> {
 
   Vocabulary _vocabulary = const Vocabulary();
   ImportResult? _parsed;
+  Map<String, String> _groups = {};
+  String? _group;
+  bool _groupsLoading = true;
+  String? _groupsError;
 
   /// Имена, снятые человеком: остаются на экране зачёркнутыми, чтобы было видно,
   /// что список не поредел сам собой.
@@ -55,6 +68,7 @@ class _PomyannikImportPageState extends State<PomyannikImportPage> {
   @override
   void initState() {
     super.initState();
+    _loadGroups();
     final given = widget.vocabulary;
     if (given != null) {
       _vocabulary = given;
@@ -69,6 +83,33 @@ class _PomyannikImportPageState extends State<PomyannikImportPage> {
     super.dispose();
   }
 
+  Future<void> _loadGroups() async {
+    if (mounted)
+      setState(() {
+        _groupsLoading = true;
+        _groupsError = null;
+      });
+    try {
+      final data =
+          await (widget.groupsLoader?.call() ?? personalBookRequest('groups'));
+      if (mounted)
+        setState(() {
+          _groups = {
+            for (final row in data['groups'] as List)
+              row['id'] as String: row['name'] as String,
+          };
+        });
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => _groupsError =
+              'Не удалось загрузить группы. Можно повторить или импортировать без группы.',
+        );
+    } finally {
+      if (mounted) setState(() => _groupsLoading = false);
+    }
+  }
+
   Future<void> _loadVocabulary() async {
     try {
       final vocabulary = await getVocabulary();
@@ -81,9 +122,14 @@ class _PomyannikImportPageState extends State<PomyannikImportPage> {
 
   Future<void> _openFile() async {
     try {
-      final file = await openFile(acceptedTypeGroups: const [
-        XTypeGroup(label: "Список имён", extensions: ["txt", "text", "csv", "md"]),
-      ]);
+      final file = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: "Список имён",
+            extensions: ["txt", "text", "csv", "md"],
+          ),
+        ],
+      );
       if (file == null) return;
 
       // utf8 с allowMalformed: список мог быть сохранён чем угодно, и падать на
@@ -135,7 +181,18 @@ class _PomyannikImportPageState extends State<PomyannikImportPage> {
       var written = 0;
       for (var from = 0; from < kept.length; from += limit) {
         final part = kept.skip(from).take(limit).toList();
-        await addPersons([for (final name in part) name.toInput(widget.kind)]);
+        final rows = [
+          for (final name in part)
+            {
+              ...name.toInput(widget.kind),
+              'groups': _group == null ? <String>[] : [_group!],
+            },
+        ];
+        if (widget.writer != null) {
+          await widget.writer!(rows);
+        } else {
+          await addPersons(rows);
+        }
         written += part.length;
       }
 
@@ -184,6 +241,40 @@ class _PomyannikImportPageState extends State<PomyannikImportPage> {
                   onOpenFile: _openFile,
                   onParse: _parse,
                 ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      DropdownButtonFormField<String?>(
+                        initialValue: _group,
+                        decoration: const InputDecoration(
+                          labelText: 'Группа для импортируемых имён',
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Без группы'),
+                          ),
+                          for (final group in _groups.entries)
+                            DropdownMenuItem(
+                              value: group.key,
+                              child: Text(group.value),
+                            ),
+                        ],
+                        onChanged: _busy || _groupsLoading
+                            ? null
+                            : (value) => setState(() => _group = value),
+                      ),
+                      if (_groupsLoading) const LinearProgressIndicator(),
+                      if (_groupsError != null)
+                        TextButton(
+                          onPressed: _loadGroups,
+                          child: Text(_groupsError!),
+                        ),
+                    ],
+                  ),
+                ),
                 if (parsed != null) ..._review(parsed),
               ],
             ),
@@ -226,7 +317,9 @@ class _PomyannikImportPageState extends State<PomyannikImportPage> {
           if (parsed.headers.isNotEmpty)
             _Note("Заголовки столбцов пропущены: ${parsed.headers.length}"),
           if (parsed.duplicates.isNotEmpty)
-            _Note("Повторы в списке взяты по разу: ${parsed.duplicates.length}"),
+            _Note(
+              "Повторы в списке взяты по разу: ${parsed.duplicates.length}",
+            ),
           if (tooMany)
             _Note(
               "В помянник помещается ${limits.maxPersons} имён — "
@@ -363,8 +456,8 @@ class _Note extends StatelessWidget {
       child: Text(
         text,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: alarming ? Theme.of(context).colorScheme.error : null,
-            ),
+          color: alarming ? Theme.of(context).colorScheme.error : null,
+        ),
       ),
     );
   }

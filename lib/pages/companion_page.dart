@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:file_selector/file_selector.dart' as fs;
@@ -17,7 +18,12 @@ class CompanionPage extends StatefulWidget {
   final CompanionJson? initialSelection;
   final CompanionRepository? repository;
   final String? initialNodeId;
-  const CompanionPage({super.key, this.initialSelection, this.repository, this.initialNodeId});
+  const CompanionPage({
+    super.key,
+    this.initialSelection,
+    this.repository,
+    this.initialNodeId,
+  });
   @override
   State<CompanionPage> createState() => _CompanionPageState();
 }
@@ -194,10 +200,20 @@ class _CompanionPageState extends State<CompanionPage>
         if (widget.initialNodeId != null) {
           bool located = false;
           for (int si = 0; si < b.services.length; si++) {
-            final i = companionList(b.services[si]['nodes']).indexWhere((n) => n['id'] == widget.initialNodeId);
-            if (i >= 0) {serviceIndex = si; nodeIndex = i; phase = 'during'; focusLine = ''; located = true; break;}
+            final i = companionList(
+              b.services[si]['nodes'],
+            ).indexWhere((n) => n['id'] == widget.initialNodeId);
+            if (i >= 0) {
+              serviceIndex = si;
+              nodeIndex = i;
+              phase = 'during';
+              focusLine = '';
+              located = true;
+              break;
+            }
           }
-          if (!located) message = 'Точное место заметки в текущем составе не найдено.';
+          if (!located)
+            message = 'Точное место заметки в текущем составе не найдено.';
         }
         if (resume) scrollFocus();
         if (old.isNotEmpty && found == null)
@@ -437,7 +453,7 @@ class _CompanionPageState extends State<CompanionPage>
     rememberView();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Спутник богослужения'),
+        title: Text('Спутник богослужения'),
         actions: [
           IconButton(
             onPressed: busy ? null : openFile,
@@ -470,7 +486,7 @@ class _CompanionPageState extends State<CompanionPage>
                     ),
                   ),
                 if (error.isNotEmpty && bundle == null && catalog != null) ...[
-                  const Text('Общие сведения; порядок на дату не собран.'),
+                  Text('Общие сведения; порядок на дату не собран.'),
                   note(
                     companionMap(
                       companionList(catalog?['services'])
@@ -513,7 +529,7 @@ class _CompanionPageState extends State<CompanionPage>
                   ],
                 ),
                 if (repo?.userId == null)
-                  const Text(
+                  Text(
                     'Сохранения на этом устройстве. Войдите для синхронизации.',
                   )
                 else
@@ -643,7 +659,7 @@ class _CompanionPageState extends State<CompanionPage>
                               ),
                             ],
                           ] else ...[
-                            const Text(
+                            Text(
                               'Общая книжная схема без назначения на дату. Для изменяемых текстов откройте службу на дату.',
                             ),
                             dropdown(
@@ -714,7 +730,7 @@ class _CompanionPageState extends State<CompanionPage>
                       ),
                   ],
                   if (entries.isEmpty)
-                    const Text(
+                    Text(
                       'Сохраните место или часть службы, чтобы вернуться к ней позже.',
                     ),
                 ],
@@ -766,7 +782,7 @@ class _CompanionPageState extends State<CompanionPage>
                       ).any((t) => t['language'] == 'ru'),
                     ),
                   ))
-                    const Text(
+                    Text(
                       'Русский перевод этого последования не подготовлен. Объяснение смысла не является переводом.',
                     ),
                   Wrap(
@@ -801,19 +817,17 @@ class _CompanionPageState extends State<CompanionPage>
                   if (phase == 'before') ...[
                     note(companionMap(service['guide'])),
                     ExpansionTile(
-                      title: const Text('Почему сегодня так?'),
+                      title: Text('Почему сегодня так?'),
                       children: [
                         if ((opened ?? selection)['mode'] == 'study')
-                          const Text(
-                            'У книжной схемы нет календарного назначения.',
-                          )
+                          Text('У книжной схемы нет календарного назначения.')
                         else ...[
                           for (final f in companionList(service['facts']))
                             ListTile(
                               title: Text('${f['label']}: ${f['value']}'),
-                              subtitle: const Text('Данные конкретной сборки'),
+                              subtitle: Text('Данные конкретной сборки'),
                             ),
-                          const Text(
+                          Text(
                             'Применённое правило описывает работу сборщика. Его наличие не означает полной сверки календарного сочетания.',
                           ),
                           for (final r in companionList(service['rules']))
@@ -844,7 +858,7 @@ class _CompanionPageState extends State<CompanionPage>
                   if (phase != 'after') ...[
                     ExpansionTile(
                       initiallyExpanded: phase == 'before',
-                      title: const Text('Карта службы'),
+                      title: Text('Карта службы'),
                       children: [
                         for (var i = 0; i < nodes.length; i++)
                           ListTile(
@@ -854,7 +868,7 @@ class _CompanionPageState extends State<CompanionPage>
                                       entries[service['sessionKey']],
                                     )['nodeId'] ==
                                     nodes[i]['id']
-                                ? const Text('Ваше место')
+                                ? Text('Ваше место')
                                 : null,
                             onTap: () => setState(() {
                               nodeIndex = i;
@@ -898,7 +912,7 @@ class _CompanionPageState extends State<CompanionPage>
                           }),
                         ),
                       if (companionSearchOccurrences(service, phrase).isEmpty)
-                        const Text('Совпадений нет. Выберите часть на карте.'),
+                        Text('Совпадений нет. Выберите часть на карте.'),
                     ],
                   ],
                   if (phase == 'during' && node.isNotEmpty) ...[
@@ -959,20 +973,25 @@ class _CompanionPageState extends State<CompanionPage>
                     if (node['condition'] != null)
                       Text('Условие: ${node['condition']}'),
                     if (node['optional'] == true)
-                      const Text('Условная или необязательная часть схемы.'),
+                      Text('Условная или необязательная часть схемы.'),
                     if (node['audibleCue'] != null)
                       Text('Узнать по словам: ${node['audibleCue']}'),
                     note(companionMap(node['explanation'])),
                     if (repo != null && opened != null)
                       CompanionNotes(
-                        key: ValueKey('${repo!.userId}:${service['sessionKey']}:${node['id']}'),
-                        repository: repo!, service: service, node: node, selection: opened!,
+                        key: ValueKey(
+                          '${repo!.userId}:${service['sessionKey']}:${node['id']}',
+                        ),
+                        repository: repo!,
+                        service: service,
+                        node: node,
+                        selection: opened!,
                       ),
                     ExpansionTile(
-                      title: const Text('Почему это место здесь?'),
+                      title: Text('Почему это место здесь?'),
                       children: [
                         if (companionList(node['evidence']).isEmpty)
-                          const Text(
+                          Text(
                             'Отдельное проверенное основание не предоставлено.',
                           ),
                         for (final e in companionList(node['evidence']))
@@ -1004,7 +1023,7 @@ class _CompanionPageState extends State<CompanionPage>
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                             if (l['voiced'] == 'secret')
-                              const Text(
+                              Text(
                                 'Тайная молитва: текст для изучения, не слышимый ориентир.',
                               ),
                             SelectionMenu.wordsOnly(
@@ -1014,7 +1033,7 @@ class _CompanionPageState extends State<CompanionPage>
                                     record('position', node, line: l),
                                   ),
                                   padding: const EdgeInsets.all(8),
-                                  child: const Text('Мы здесь'),
+                                  child: Text('Мы здесь'),
                                 ),
                                 TextSelectionToolbarTextButton(
                                   onPressed: () => showWordSheet(
@@ -1024,7 +1043,7 @@ class _CompanionPageState extends State<CompanionPage>
                                     hasMeaningContext: true,
                                   ),
                                   padding: const EdgeInsets.all(8),
-                                  child: const Text('Значение здесь'),
+                                  child: Text('Значение здесь'),
                                 ),
                               ],
                               child: FusionTextWidgets(
@@ -1033,7 +1052,7 @@ class _CompanionPageState extends State<CompanionPage>
                                     l['text'] as String? ??
                                     companionMissingText(l['absent']),
                                 fontFamily: l['language'] == 'cu'
-                                    ? 'Monomakh'
+                                    ? churchReadingFont(context)
                                     : 'OldStandard',
                               ),
                             ),
@@ -1047,7 +1066,7 @@ class _CompanionPageState extends State<CompanionPage>
                               ),
                             if (l['address'] != null)
                               ExpansionTile(
-                                title: const Text('Источник текста'),
+                                title: Text('Источник текста'),
                                 children: [
                                   Text(
                                     '${l['editionLabel'] ?? l['edition'] ?? 'Издание не указано'} · ${l['address']}',
@@ -1057,7 +1076,7 @@ class _CompanionPageState extends State<CompanionPage>
                             if (l['sourceUrl'] != null)
                               TextButton(
                                 onPressed: () => openUrl(l['sourceUrl']),
-                                child: const Text('Источник текста'),
+                                child: Text('Источник текста'),
                               ),
                             for (final t in companionList(l['translations']))
                               ExpansionTile(
@@ -1084,14 +1103,14 @@ class _CompanionPageState extends State<CompanionPage>
                         ),
                       ),
                     ExpansionTile(
-                      title: const Text('Слова и понятия'),
+                      title: Text('Слова и понятия'),
                       children: [
                         for (final w in companionList(node['wordSenses']))
                           ListTile(
                             title: Text((w['forms'] as List).join(', ')),
                             subtitle: note(companionMap(w['explanation'])),
                           ),
-                        const Text(
+                        Text(
                           'Значения остальных слов в этом контексте не подготовлены.',
                         ),
                       ],

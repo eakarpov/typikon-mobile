@@ -3,9 +3,12 @@ import 'dart:convert';
 import '../api/calendar.dart';
 import '../dto/calendar.dart';
 import '../dto/day_saints.dart';
+import '../store/offline_downloads.dart';
 import 'v2/errors.dart';
 
 Future<CalendarDay> getCalendarDay(String dateTime) async {
+  final saved = await offlineStore.readJson(offlineCalendarBucket, dateTime);
+  if (saved != null) return CalendarDay.fromJson(saved);
   final response = await fetchCalendarDay(dateTime);
 
   if (response.statusCode == 200) {

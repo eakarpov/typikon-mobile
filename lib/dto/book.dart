@@ -33,11 +33,13 @@ class BookWithTexts {
   final List<BookText> texts;
   final String name;
   final String author;
+  final String? alias;
 
   const BookWithTexts({
     required this.texts,
     required this.name,
     required this.author,
+    this.alias,
   });
 
   /// Тексты книги приходят конвертом `{items, total, limit, offset}` во второй
@@ -54,6 +56,7 @@ class BookWithTexts {
   factory BookWithTexts.fromJson(Map<String, dynamic> json) => BookWithTexts(
         texts: _texts(json["texts"]),
         name: json["name"] ?? "",
+        alias: json['alias'] is String ? json['alias'] : null,
         // Вторая версия API отдаёт `null` там, где первая клала пустую строку:
         // автора у книги может не быть вовсе.
         author: json["author"] ?? "",

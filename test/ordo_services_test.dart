@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:file_selector/file_selector.dart';
@@ -10,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_redux/flutter_redux.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:redux/redux.dart';
+import 'package:typikon/components/ordo_schedule_picker.dart';
+import 'package:typikon/dto/ordo_selection.dart';
 import 'package:typikon/dto/ordo_services.dart';
 import 'package:typikon/pages/ordo_page.dart';
 import 'package:typikon/store/models/models.dart';
@@ -19,6 +22,63 @@ import 'package:typikon/utils/day_preloader.dart';
 import 'package:typikon/components/continue_reading.dart';
 
 void main() {
+  testWidgets('выбор варианта, стояния и службы сохраняет точный адрес', (
+    tester,
+  ) async {
+    const date = '2026-12-10';
+    final schedule = OrdoSchedule.fromJson(
+      jsonDecode(
+        File('test/fixtures/release_260/service-day.json').readAsStringSync(),
+      ),
+      date,
+    );
+    OrdoSelection? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                picked = await pickOrdoService(
+                  context,
+                  schedule,
+                  const OrdoSelection(
+                    date,
+                    'ustavny',
+                    '2026-12-09:vecher',
+                    'vespers',
+                  ),
+                );
+              },
+              child: const Text('Выбрать'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Выбрать'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButton<OrdoVariant>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Знамение с Иаковом Персянином').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButton<OrdoStanding>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2026-12-10 · утром').last);
+    await tester.pumpAndSettle();
+    final liturgy = schedule.variants.last.standings.last.services.firstWhere(
+      (service) => service.key == 'liturgy',
+    );
+    await tester.tap(find.byType(DropdownButton<OrdoAppointment>));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(liturgy.label).last);
+    await tester.tap(find.text(liturgy.label).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Открыть службу'));
+    await tester.pumpAndSettle();
+    expect(picked?.key, '$date/znamenie-james/2026-12-10:utro/liturgy');
+  });
+
   test('маппер различает отказ ключа, квоту и повреждённый ответ', () async {
     final date = DateTime(2026, 10, 18);
     for (final code in [401, 403]) {
@@ -175,7 +235,7 @@ void main() {
             pickPackage: () async => XFile.fromData(
               Uint8List.fromList(ZipEncoder().encode(archive)),
               name: 'day.ordo',
-                  path: 'day.ordo',
+              path: 'day.ordo',
             ),
           ),
         ),

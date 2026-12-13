@@ -164,7 +164,7 @@ class _CompanionNotesState extends State<CompanionNotes> {
         ? [
             const Text('Для сохранения личных заметок войдите в аккаунт.'),
             TextButton(
-              onPressed: () => Navigator.pushNamed(context, '/settings'),
+              onPressed: () => Navigator.pushNamed(context, '/account'),
               child: const Text('Войти'),
             ),
           ]

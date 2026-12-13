@@ -102,6 +102,8 @@ class HttpCacheVersions {
   Stream<void> get changes => _changes.stream;
   String get generation =>
       'v1|$appBuild|${_state.server ?? "unknown"}|${_state.epoch}';
+  String get serverGeneration =>
+      'v1|${_state.server ?? "unknown"}|${_state.epoch}';
 
   Future<void> _initialize() => _initializing ??= () async {
     try {

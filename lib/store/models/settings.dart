@@ -1,3 +1,4 @@
+import '../../utils/quick_access.dart';
 import 'dart:ui';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
@@ -12,7 +13,6 @@ const int minFontSize = 5;
 const int maxFontSize = 40;
 
 int clampFontSize(int size) => size.clamp(minFontSize, maxFontSize);
-
 
 @immutable
 class Settings {
@@ -93,6 +93,7 @@ class Settings {
   /// Настройка читателя, как и ударения: кто учится читать уставом, хочет его
   /// везде, а кто читает с листа быстро — везде гражданку.
   final String script;
+  final List<String> quickAccess;
 
   const Settings({
     this.fontSize = 16,
@@ -107,6 +108,7 @@ class Settings {
     this.showAccents = false,
     this.bibleEditions = const [],
     this.script = "source",
+    this.quickAccess = const [],
   });
 
   /// Ждать ли пуша с сервера.
@@ -136,6 +138,7 @@ class Settings {
     bool? showAccents,
     List<String>? bibleEditions,
     String? script,
+    List<String>? quickAccess,
   }) {
     return Settings(
       fontSize: clampFontSize(fontSize ?? this.fontSize),
@@ -145,11 +148,14 @@ class Settings {
       preloadTexts: preloadTexts ?? this.preloadTexts,
       lineHeight: lineHeight ?? this.lineHeight,
       readingAlign: readingAlign ?? this.readingAlign,
-      readingMeasure: clearMeasure ? null : (readingMeasure ?? this.readingMeasure),
+      readingMeasure: clearMeasure
+          ? null
+          : (readingMeasure ?? this.readingMeasure),
       reminderSource: reminderSource ?? this.reminderSource,
       showAccents: showAccents ?? this.showAccents,
       bibleEditions: bibleEditions ?? this.bibleEditions,
       script: script ?? this.script,
+      quickAccess: normalizeQuickAccess(quickAccess ?? this.quickAccess),
     );
   }
 
@@ -166,24 +172,26 @@ class Settings {
       reminderSource.hashCode ^
       showAccents.hashCode ^
       script.hashCode ^
-      Object.hashAll(bibleEditions);
+      Object.hashAll(bibleEditions) ^
+      Object.hashAll(quickAccess);
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-          other is Settings &&
-              fontSize == other.fontSize &&
-              themeMode == other.themeMode &&
-              backgroundColor == other.backgroundColor &&
-              fontColor == other.fontColor &&
-              preloadTexts == other.preloadTexts &&
-              lineHeight == other.lineHeight &&
-              readingAlign == other.readingAlign &&
-              readingMeasure == other.readingMeasure &&
-              reminderSource == other.reminderSource &&
-              showAccents == other.showAccents &&
-              script == other.script &&
-              listEquals(bibleEditions, other.bibleEditions);
+      other is Settings &&
+          fontSize == other.fontSize &&
+          themeMode == other.themeMode &&
+          backgroundColor == other.backgroundColor &&
+          fontColor == other.fontColor &&
+          preloadTexts == other.preloadTexts &&
+          lineHeight == other.lineHeight &&
+          readingAlign == other.readingAlign &&
+          readingMeasure == other.readingMeasure &&
+          reminderSource == other.reminderSource &&
+          showAccents == other.showAccents &&
+          script == other.script &&
+          listEquals(bibleEditions, other.bibleEditions) &&
+          listEquals(quickAccess, other.quickAccess);
 
   @override
   String toString() {
@@ -194,7 +202,9 @@ class Settings {
     return {
       'fontSize': fontSize,
       'themeMode': themeMode.name,
-      'backgroundColor': backgroundColor == null ? null : HexColor.toHex(backgroundColor!),
+      'backgroundColor': backgroundColor == null
+          ? null
+          : HexColor.toHex(backgroundColor!),
       'fontColor': fontColor == null ? null : HexColor.toHex(fontColor!),
       'preloadTexts': preloadTexts,
       'lineHeight': lineHeight,
@@ -204,6 +214,7 @@ class Settings {
       'showAccents': showAccents,
       'bibleEditions': bibleEditions,
       'script': script,
+      'quickAccess': normalizeQuickAccess(quickAccess),
     };
   }
 
@@ -213,8 +224,12 @@ class Settings {
     // не осознанный выбор пользователя, поэтому на миграции считаем их null,
     // чтобы старые пользователи сразу получили тёмную тему на странице чтения.
     final isLegacyState = !json.containsKey("themeMode");
-    Color? backgroundColor = json["backgroundColor"] == null ? null : HexColor.fromHex(json["backgroundColor"]);
-    Color? fontColor = json["fontColor"] == null ? null : HexColor.fromHex(json["fontColor"]);
+    Color? backgroundColor = json["backgroundColor"] == null
+        ? null
+        : HexColor.fromHex(json["backgroundColor"]);
+    Color? fontColor = json["fontColor"] == null
+        ? null
+        : HexColor.fromHex(json["fontColor"]);
     if (isLegacyState) {
       if (backgroundColor == const Color(0xffffffff)) backgroundColor = null;
       if (fontColor == const Color(0xff000000)) fontColor = null;
@@ -229,7 +244,9 @@ class Settings {
       fontColor: fontColor,
       // Отсутствие ключа — это ровно "не спрашивали": у тех, кто обновился
       // с прежней версии, предзагрузка не включится сама, им предложат.
-      preloadTexts: json["preloadTexts"] is bool ? json["preloadTexts"] as bool : null,
+      preloadTexts: json["preloadTexts"] is bool
+          ? json["preloadTexts"] as bool
+          : null,
       // Ключей нет — значит состояние сохранено прежней версией, и читатель
       // получает те же умолчания, что и новый. Число может прийти целым: JSON
       // не различает 2 и 2.0, а `as double` на целом бросает.
@@ -245,10 +262,15 @@ class Settings {
       // означает «по умолчанию», и старое состояние переживает обновление без
       // отдельной миграции.
       bibleEditions: json["bibleEditions"] is List
-          ? List<String>.from((json["bibleEditions"] as List).whereType<String>())
+          ? List<String>.from(
+              (json["bibleEditions"] as List).whereType<String>(),
+            )
           : const <String>[],
       // Ключа нет — прежняя версия: текст показывается, как набран.
-      script: json["script"] == "civil" || json["script"] == "church" ? json["script"] : "source",
+      quickAccess: normalizeQuickAccess(json["quickAccess"]),
+      script: json["script"] == "civil" || json["script"] == "church"
+          ? json["script"]
+          : "source",
     );
   }
 }

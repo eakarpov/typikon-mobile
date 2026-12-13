@@ -1,3 +1,4 @@
+import '../utils/commemoration_day.dart';
 import 'dart:convert';
 import '../apiMapper/commemoration.dart';
 
@@ -33,6 +34,7 @@ class PsalterNamedPrayers {
       (slots.isEmpty
           ? PsalterNamedPrayers(
               departed: departed,
+              living: living,
               stale: stale,
               unavailable: unavailable,
               signInNeeded: signInNeeded,
@@ -222,7 +224,7 @@ Future<PsalterNamedPrayers> loadPlacePrayers(
 }) async {
   final owner = ownerId ?? appStore?.state.auth.userId;
   if (owner == null) return const PsalterNamedPrayers(signInNeeded: true);
-  final key = 'commemoration.v1.$owner.$gender.$place';
+  final key = 'commemoration.v2.$owner.$gender.$place';
   final prefs = await SharedPreferences.getInstance();
   PsalterNamedPrayers parse(Map data, {bool stale = false}) {
     final prayers = (data['prayers'] as List)
@@ -251,7 +253,10 @@ Future<PsalterNamedPrayers> loadPlacePrayers(
       return const PsalterNamedPrayers(unavailable: true);
     try {
       final raw = prefs.getString(key);
-      if (raw != null) return parse(jsonDecode(raw), stale: true);
+      if (raw != null) {
+        final data = jsonDecode(raw);
+        if (currentCommemorationSnapshot(data)) return parse(data, stale: true);
+      }
     } catch (_) {}
     return const PsalterNamedPrayers(unavailable: true);
   }

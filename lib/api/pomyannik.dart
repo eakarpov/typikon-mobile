@@ -23,7 +23,7 @@ const int pomyannikPageSize = 200;
 /// выпуском, — держим долго.
 Future<http.Response> fetchVocabulary() {
   return cachedFetch(
-    "pomyannik:vocabulary:categories-v2",
+    "pomyannik:vocabulary:categories-v6",
     () => v2Get(v2Uri("/pomyannik/vocabulary")),
     ttl: const Duration(days: 30),
     isCacheable: (body) {
@@ -106,16 +106,23 @@ Future<http.Response> sendNote(
   List<String> personIds, {
   String? code,
   String? slug,
+  bool queue = false,
+  String? requestId,
 }) => v2Send(
   "POST",
   v2Uri("/pomyannik/zapiski"),
   body: {
     "kind": kind,
     "personIds": personIds,
+    if (queue) "queue": true,
+    if (requestId != null) "requestId": requestId,
     if (code != null && code.isNotEmpty) "code": code,
     if (slug != null && slug.isNotEmpty) "slug": slug,
   },
 );
+
+Future<http.Response> fetchNoteQuota() =>
+    v2Send("GET", v2Uri("/pomyannik/zapiski/quota"));
 
 Future<http.Response> fetchSentNotes({int offset = 0}) => v2Send(
   "GET",

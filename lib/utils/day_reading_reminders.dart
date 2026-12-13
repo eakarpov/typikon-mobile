@@ -76,10 +76,18 @@ ReadingNotice readingVerdict({
   final title = memory.isNotEmpty ? memory : name;
   if (title.isEmpty) return const ReadingNotice.silent("нечего сказать");
 
-  final places = day.readings.where((r) => r.items.isNotEmpty).length;
+  final places = day.readings.where((r) => r.items.any((item) => item.isVisible)).length;
   final body = places > 0 ? "$title · чтений: $places" : title;
 
-  return ReadingNotice.show(body, "reading:${day.alias ?? date}");
+  return ReadingNotice.show(body, 'reading-day:$date');
+}
+
+DateTime? readingNotificationDate(String payload) {
+  const prefix = 'reading-day:';
+  if (!payload.startsWith(prefix)) return null;
+  final raw = payload.substring(prefix.length);
+  final date = DateTime.tryParse(raw);
+  return date == null || _today(date) != raw ? null : date;
 }
 
 String _today(DateTime at) =>

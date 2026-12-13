@@ -7,6 +7,7 @@ import '../dto/ordo_services.dart';
 /// Читатель .ordo 1.0 (одна служба) и 1.1 (день). Не извлекает файлы на диск.
 class OrdoPackage {
   final String? date;
+  final String? variant;
   final List<Map<String, dynamic>> _services;
   List<Map<String, dynamic>> get structuredServices => List.unmodifiable(
     _services.map(
@@ -15,32 +16,29 @@ class OrdoPackage {
   );
   OrdoServices get reading => OrdoServices.fromJson({'services': _services});
 
-  const OrdoPackage._(this.date, this._services);
+  const OrdoPackage._(this.date, this.variant, this._services);
+
+  int get missingScripture => _externalItems()
+      .where(
+        (item) =>
+            item['text'] is! String || (item['text'] as String).trim().isEmpty,
+      )
+      .map((item) => item['address'])
+      .toSet()
+      .length;
 
   /// Свободный пакет везёт Писание ссылками. Сбой резолвера сохраняет
   /// ссылку и явную помету; остальные тексты доступны и без сети.
   Future<void> resolveScripture(
     Future<String?> Function(String) resolve,
   ) async {
-    final items = <Map>[];
-    void walk(dynamic steps) {
-      if (steps is! List) return;
-      for (final step in steps.whereType<Map>()) {
-        for (final item
-            in (step['items'] as List? ?? const []).whereType<Map>()) {
-          if (item['is_nested_step'] == true) walk([item['step']]);
-          if (item['absent'] == 'external' &&
-              item['address'] is String &&
-              (item['address'] as String).startsWith('bible:')) {
-            items.add(item);
-          }
-        }
-      }
-    }
-
-    for (final service in _services) {
-      walk(service['steps']);
-    }
+    final items = _externalItems()
+        .where(
+          (item) =>
+              item['text'] is! String ||
+              (item['text'] as String).trim().isEmpty,
+        )
+        .toList();
     final refs = items.map((i) => i['address'] as String).toSet().toList();
     final texts = <String, String>{};
     // Ограничиваем одновременно открытые запросы, главы резолвер кэширует.
@@ -61,6 +59,29 @@ class OrdoPackage {
         item['text'] = texts[item['address']];
       }
     }
+  }
+
+  List<Map> _externalItems() {
+    final items = <Map>[];
+    void walk(dynamic steps) {
+      if (steps is! List) return;
+      for (final step in steps.whereType<Map>()) {
+        for (final item
+            in (step['items'] as List? ?? const []).whereType<Map>()) {
+          if (item['is_nested_step'] == true) walk([item['step']]);
+          if (item['absent'] == 'external' &&
+              item['address'] is String &&
+              (item['address'] as String).startsWith('bible:')) {
+            items.add(item);
+          }
+        }
+      }
+    }
+
+    for (final service in _services) {
+      walk(service['steps']);
+    }
+    return items;
   }
 
   static const maxBytes = 64 * 1024 * 1024;
@@ -178,6 +199,10 @@ class OrdoPackage {
     } else {
       services.add(stitch(day, null));
     }
-    return OrdoPackage._(scope['date'] as String?, services);
+    return OrdoPackage._(
+      scope['date'] as String?,
+      scope['variant'] as String?,
+      services,
+    );
   }
 }

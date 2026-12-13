@@ -44,12 +44,12 @@ class PomyannikMirror {
       events.where((event) => event.date == date).toList();
 
   Map<String, dynamic> toJson() => {
-        "userId": userId,
-        "fetchedAt": fetchedAt.toIso8601String(),
-        "from": from,
-        "days": days,
-        "events": events.map((event) => event.toJson()).toList(),
-      };
+    "userId": userId,
+    "fetchedAt": fetchedAt.toIso8601String(),
+    "from": from,
+    "days": days,
+    "events": events.map((event) => event.toJson()).toList(),
+  };
 
   static PomyannikMirror? fromJson(Map<String, dynamic> json) {
     final userId = json["userId"];
@@ -62,7 +62,9 @@ class PomyannikMirror {
       from: json["from"] ?? "",
       days: json["days"] is int ? json["days"] : 0,
       events: json["events"] is List
-          ? (json["events"] as List).map((e) => UpcomingEvent.fromJson(e)).toList()
+          ? (json["events"] as List)
+                .map((e) => UpcomingEvent.fromJson(e))
+                .toList()
           : const [],
     );
   }
@@ -71,21 +73,25 @@ class PomyannikMirror {
 /// Каталог зеркала. Подменяется тестами: `path_provider` — плагин платформы, и
 /// в `flutter test` его нет.
 @visibleForTesting
-Future<Directory> Function() pomyannikDirectory = getApplicationSupportDirectory;
+Future<Directory> Function() pomyannikDirectory =
+    getApplicationSupportDirectory;
 
 @visibleForTesting
 void resetPomyannikDirectory() {
   pomyannikDirectory = getApplicationSupportDirectory;
 }
 
-Future<File> _file() async => File("${(await pomyannikDirectory()).path}/pomyannik_upcoming.json");
+Future<File> _file() async =>
+    File("${(await pomyannikDirectory()).path}/pomyannik_upcoming.json");
 
 Future<PomyannikMirror?> readPomyannikMirror() async {
   try {
     final file = await _file();
     if (!await file.exists()) return null;
     final decoded = jsonDecode(await file.readAsString());
-    return decoded is Map<String, dynamic> ? PomyannikMirror.fromJson(decoded) : null;
+    return decoded is Map<String, dynamic>
+        ? PomyannikMirror.fromJson(decoded)
+        : null;
   } catch (_) {
     // Испорченное зеркало — то же самое, что его отсутствие: молчим.
     return null;
@@ -104,7 +110,8 @@ Future<void> writePomyannikMirror(
     final events = withNames
         ? mirror.events
         : mirror.events
-            .map((event) => UpcomingEvent(
+              .map(
+                (event) => UpcomingEvent(
                   date: event.date,
                   kind: event.kind,
                   // Заголовок сервера несёт имя — «Сороковой день: Николай», —
@@ -113,19 +120,22 @@ Future<void> writePomyannikMirror(
                   personId: event.personId,
                   years: event.years,
                   custom: event.custom,
-                ))
-            .toList();
+                ),
+              )
+              .toList();
 
     final file = await _file();
-    await file.writeAsString(jsonEncode(
-      PomyannikMirror(
-        userId: mirror.userId,
-        fetchedAt: mirror.fetchedAt,
-        from: mirror.from,
-        days: mirror.days,
-        events: events,
-      ).toJson(),
-    ));
+    await file.writeAsString(
+      jsonEncode(
+        PomyannikMirror(
+          userId: mirror.userId,
+          fetchedAt: mirror.fetchedAt,
+          from: mirror.from,
+          days: mirror.days,
+          events: events,
+        ).toJson(),
+      ),
+    );
   } catch (_) {
     // Не записалось — напоминания не будет. Ронять из-за этого приложение незачем.
   }
@@ -141,6 +151,7 @@ Future<void> clearPomyannikCache() async {
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(lastNotifiedKey);
+    await prefs.remove(lastPersonalEveNoticeKey);
     await prefs.remove(notifiedPersonsKey);
     await prefs.remove("psalter_named_prayers");
   } catch (_) {}
@@ -151,7 +162,10 @@ Future<void> clearPomyannikCache() async {
 /// На одном устройстве входят и выходят разные люди — то же правило, что у
 /// избранного: чужое зеркало удаляется, а не читается.
 bool mirrorBelongsTo(PomyannikMirror? mirror, String? userId) =>
-    mirror != null && userId != null && userId.isNotEmpty && mirror.userId == userId;
+    mirror != null &&
+    userId != null &&
+    userId.isNotEmpty &&
+    mirror.userId == userId;
 
 // --- Настройки напоминаний ----------------------------------------------------
 //
@@ -228,11 +242,35 @@ Future<Set<String>> notifiedPersons() async {
 Future<void> setPersonNotified(String personId, bool value) async {
   if (personId.isEmpty) return;
   final prefs = await SharedPreferences.getInstance();
-  final ids = (prefs.getStringList(notifiedPersonsKey) ?? const <String>[]).toSet();
+  final ids = (prefs.getStringList(notifiedPersonsKey) ?? const <String>[])
+      .toSet();
   if (value) {
     ids.add(personId);
   } else {
     ids.remove(personId);
   }
   await prefs.setStringList(notifiedPersonsKey, ids.toList()..sort());
+}
+
+const personalRemindersOnEveKey = 'pomyannikPersonalRemindersOnEve';
+const lastPersonalEveNoticeKey = 'pomyannikLastPersonalEveNotice';
+Future<bool> personalRemindersOnEve() async =>
+    (await SharedPreferences.getInstance()).getBool(
+      personalRemindersOnEveKey,
+    ) ??
+    false;
+Future<void> setPersonalRemindersOnEve(bool value) async {
+  await (await SharedPreferences.getInstance()).setBool(
+    personalRemindersOnEveKey,
+    value,
+  );
+}
+
+Future<String?> lastPersonalEveNotice() async =>
+    (await SharedPreferences.getInstance()).getString(lastPersonalEveNoticeKey);
+Future<void> rememberPersonalEveNotice(String date) async {
+  await (await SharedPreferences.getInstance()).setString(
+    lastPersonalEveNoticeKey,
+    date,
+  );
 }

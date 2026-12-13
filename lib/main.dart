@@ -1,3 +1,9 @@
+import 'utils/priest_notifications.dart';
+import 'utils/commemorator.dart';
+import 'pages/psalter_period_page.dart';
+import 'store/psalter_period.dart';
+import 'utils/psalter_period_notifications.dart';
+import 'fonts/reading_fonts.dart';
 import "dart:ui";
 import 'dart:async';
 
@@ -21,6 +27,7 @@ import "api/constants.dart";
 import "api/http_cache_version.dart";
 import "utils/app_version.dart";
 import "utils/day_reading_reminders.dart";
+import 'store/actions/actions.dart' show ChangeCommonDateAction;
 import "utils/reading_plan_notifications.dart";
 import "utils/push.dart";
 import "utils/crash_reporter.dart";
@@ -28,7 +35,7 @@ import "utils/rule_reminders.dart";
 import "utils/communion_reminders.dart";
 
 import "package:typikon/apiMapper/version.dart";
-import "package:typikon/apiMapper/reading.dart";
+import "package:typikon/apiMapper/new_texts.dart";
 import 'package:typikon/utils/route_observer.dart';
 
 import "package:typikon/store/index.dart";
@@ -45,6 +52,7 @@ const String wantToGetUpdate = "wantToGetUpdate";
 const String newTextPayloadPrefix = "newText:";
 const String pomyannikPayloadPrefix = "pomyannik:";
 const String _lastSeenTextIdKey = "last_seen_text_id";
+const String _lastSeenTextCursorKey = "last_seen_text_cursor";
 
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
     FlutterLocalNotificationsPlugin();
@@ -114,7 +122,8 @@ Future<void> main() async {
         .getNotificationAppLaunchDetails();
     final payload = launch?.notificationResponse?.payload;
     if (launch?.didNotificationLaunchApp == true &&
-        payload?.startsWith('reading-plan:') == true)
+        (payload?.startsWith('reading-plan:') == true || payload?.startsWith('priest:') == true ||
+            payload == psalterPeriodPayload))
       _initialPlanNotification = payload;
   } catch (error, stack) {
     unawaited(reportCrash(error, stack, context: "запуск: уведомления"));
@@ -155,6 +164,12 @@ Future<void> main() async {
     watchPushToken(wanted: () => store.state.settings.remindsFromServer);
   }
 
+  await readingFonts.restoreLocal();
+  try {
+    await schedulePsalterPeriodReminder(await loadPsalterPeriod());
+  } catch (error, stack) {
+    unawaited(reportCrash(error, stack, context: 'напоминание Псалтири'));
+  }
   runApp(MyApp(store));
   // Register to receive BackgroundFetch events after app is terminated.
   // Requires {stopOnTerminate: false, enableHeadless: true}
@@ -219,6 +234,7 @@ Future<void> _runBackgroundChecks({
     _checkReadingAndNotify,
     _checkRuleReminders,
     _checkCommunionReminders,
+    () async => schedulePsalterPeriodReminder(await loadPsalterPeriod()),
   ];
   for (final check in checks) {
     try {
@@ -243,7 +259,7 @@ Future<void> _runBackgroundChecks({
 @pragma('vm:entry-point')
 Future<void> pushHandler(RemoteMessage message) async {
   final kind = message.data["kind"];
-  if (kind != "pomyannik" && kind != "reading" && kind != "reading-plan")
+  if (kind != "pomyannik" && kind != "reading" && kind != "reading-plan" && kind != "priest-queue")
     return;
 
   // Фоновый обработчик поднимается в своей изоляции: ни магазина состояния, ни
@@ -251,6 +267,19 @@ Future<void> pushHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
   await _ensureNotificationsReady();
 
+  if (kind == 'priest-queue') {
+    try {
+      if (!dotenv.isInitialized) await dotenv.load(fileName: '.env');
+      final payload = await checkPriestPush(message.data['serviceId'] ?? '');
+      if (payload != null) await flutterLocalNotificationsPlugin.show(
+        903, 'Поминовения на службе', 'Скоро служба. В очереди есть непомянутые записки.',
+        const NotificationDetails(android: AndroidNotificationDetails(
+          'priestQueueChannelId', 'Поминовения на службе',
+          importance: Importance.defaultImportance, priority: Priority.defaultPriority),
+          iOS: DarwinNotificationDetails(presentSound: false)), payload: payload);
+    } catch (_) {}
+    return;
+  }
   if (kind == 'reading-plan') {
     try {
       if (!dotenv.isInitialized) await dotenv.load(fileName: '.env');
@@ -300,7 +329,9 @@ void notificationTapBackground(
   //   print(
   //       'notification action tapped with input: ${notificationResponse.input}');
   // }
-  if (notificationResponse.payload?.startsWith('reading-plan:') == true) return;
+  if (notificationResponse.payload?.startsWith('reading-plan:') == true || notificationResponse.payload?.startsWith('priest:') == true ||
+      notificationResponse.payload == psalterPeriodPayload)
+    return;
   final Uri url = Uri.parse('$apiBaseUrl/app/app.apk');
   if (await canLaunchUrl(url)) {
     await launchUrl(
@@ -471,29 +502,22 @@ Future<void> _checkPomyannikAndNotify() async {
 // не заводим отдельную вторую периодическую задачу ради батареи.
 Future<void> _checkNewTextsAndNotify() async {
   try {
-    final texts = await getLastTexts();
-    if (texts.list.isEmpty) return;
-
     final prefs = await SharedPreferences.getInstance();
-    final lastSeenId = prefs.getString(_lastSeenTextIdKey);
-    final newest = texts.list.first;
+    await prefs.reload();
+    final saved = prefs.getString(_lastSeenTextCursorKey);
+    final update = await getNewTexts(
+      TextNoticeCursor.parse(saved),
+      legacyId: prefs.getString(_lastSeenTextIdKey),
+    );
+    if (update == null) return;
+    await prefs.reload();
+    if (prefs.getString(_lastSeenTextCursorKey) != saved) return;
 
-    if (lastSeenId == null) {
-      // Первый запуск фонового чекера на этом устройстве — не заваливаем
-      // уведомлениями то, что уже было опубликовано раньше, просто
-      // запоминаем текущую точку отсчёта.
-      await prefs.setString(_lastSeenTextIdKey, newest.id);
+    final (checkpoint: checkpoint, count: count, title: title) = update;
+    if (count == 0) {
+      await prefs.setString(_lastSeenTextCursorKey, checkpoint.encode());
       return;
     }
-    if (lastSeenId == newest.id) return;
-
-    final knownIndex = texts.list.indexWhere((t) => t.id == lastSeenId);
-    final newItems = knownIndex == -1
-        ? texts.list
-        : texts.list.sublist(0, knownIndex);
-    if (newItems.isEmpty) return;
-
-    await prefs.setString(_lastSeenTextIdKey, newest.id);
 
     var androidPlatformChannelSpecifics = new AndroidNotificationDetails(
       'newTextsChannelId',
@@ -509,16 +533,17 @@ Future<void> _checkNewTextsAndNotify() async {
       iOS: iOSPlatformChannelSpecifics,
     );
 
-    final isSingle = newItems.length == 1;
+    final isSingle = count == 1;
     await flutterLocalNotificationsPlugin.show(
       id++,
-      isSingle ? newItems.first.name : 'Новые тексты',
+      isSingle ? (title ?? 'Новый текст') : 'Новые тексты',
       isSingle
           ? 'Добавлен новый текст. Нажмите, чтобы открыть.'
-          : 'Добавлено новых текстов: ${newItems.length}',
+          : 'Добавлено новых текстов: $count',
       platformChannelSpecifics,
-      payload: isSingle ? '$newTextPayloadPrefix${newItems.first.id}' : null,
+      payload: isSingle ? '$newTextPayloadPrefix${checkpoint.id}' : null,
     );
+    await prefs.setString(_lastSeenTextCursorKey, checkpoint.encode());
   } catch (error) {
     print("Не удалось проверить новые тексты");
   }
@@ -548,6 +573,7 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _watchCacheVersion();
+      unawaited(refreshCommemorator());
     } else {
       _cacheVersionTimer?.cancel();
     }
@@ -588,7 +614,7 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
         bodyLarge: TextStyle(fontFamily: "OldStandard", fontSize: 16),
         bodyMedium: TextStyle(fontFamily: "OldStandard", fontSize: 14),
         bodySmall: TextStyle(fontFamily: "OldStandard", fontSize: 12),
-      ),
+      ).apply(fontFamilyFallback: readingFontFallbacks),
       scaffoldBackgroundColor: colorScheme.surface,
       appBarTheme: AppBarTheme(
         backgroundColor: brandColor,
@@ -673,6 +699,20 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
         (_) => selectNotificationStream.add(initial),
       );
     selectNotificationStream.stream.listen((String? payload) async {
+      if (payload == psalterPeriodPayload) {
+        navigatorKey.currentState?.push(
+          MaterialPageRoute(builder: (_) => const PsalterPeriodPage()),
+        );
+        return;
+      }
+      if (payload?.startsWith('priest:') == true) {
+        final parts = payload!.split(':');
+        if (parts.length == 3 && appStore?.state.auth.isSignedIn == true &&
+            parts[1] == appStore?.state.auth.userId) {
+          navigatorKey.currentState?.pushNamed('/priest', arguments: parts[2]);
+        }
+        return;
+      }
       if (payload?.startsWith('reading-plan:') == true) {
         final plan = readingPlanPayloadPlan(
           payload!,
@@ -685,7 +725,15 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
           );
         return;
       }
-      // Уведомление о чтениях ведёт в службу дня.
+      if (payload?.startsWith('reading-day:') == true) {
+        final date = readingNotificationDate(payload!);
+        if (date != null) {
+          appStore?.dispatch(ChangeCommonDateAction(date));
+          navigatorKey.currentState?.pushNamed('/calculator');
+        }
+        return;
+      }
+      // Прежние уведомления содержат алиас шаблона дня.
       if (payload != null && payload.startsWith("reading:")) {
         final alias = payload.substring("reading:".length);
         if (alias.isNotEmpty) {
@@ -777,8 +825,10 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
             navigatorKey: navigatorKey,
             navigatorObservers: [routeObserver],
             title: 'Typikon',
-            builder: (context, child) =>
-                ServiceModeTheme(child: child ?? const SizedBox.shrink()),
+            builder: (context, child) => ReadingFontsScope(
+              fonts: readingFonts,
+              child: ServiceModeTheme(child: child ?? const SizedBox.shrink()),
+            ),
             localizationsDelegates: [
               GlobalMaterialLocalizations.delegate,
               GlobalWidgetsLocalizations.delegate,

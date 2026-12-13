@@ -9,7 +9,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import '../api/full_book.dart';
 import '../domain/study.dart';
+import '../dto/full_book.dart';
 import '../store/study.dart';
 import '../store/reading_progress.dart';
 import '../store/store.dart';
@@ -17,16 +19,31 @@ import '../components/reading_markdown.dart';
 import '../components/service_reading_scope.dart';
 import '../utils/service_mode.dart';
 import '../utils/reading_style.dart';
+import 'full_book_catalog_page.dart';
 
 class StudyPage extends StatefulWidget {
   final StudyJson? initialTarget;
   final StudyRepository? repository;
-  const StudyPage({super.key, this.initialTarget, this.repository});
+  final Future<FullBookCatalog> Function() loadFullBooks;
+  const StudyPage({
+    super.key,
+    this.initialTarget,
+    this.repository,
+    this.loadFullBooks = getFullBookCatalog,
+  });
   @override
   State<StudyPage> createState() => _StudyPageState();
 }
 
-class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
+class _StudyPageState extends State<StudyPage>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  static const _catalogTab = 0, _topicsTab = 2;
+  late final TabController _tabs;
+  bool _showCatalogueFilters = false;
+  List<FullBookEdition> _fullBooks = [];
+  bool get _inCatalogue =>
+      _tabs.index == _catalogTab && book == null && material == null;
+
   late StudyRepository repo;
   StudyJson? catalog, book, material, selected, related, notebook, linkStart;
   StudyJson doc = {
@@ -39,7 +56,6 @@ class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
   List<SavedReading> legacyPositions = [];
   List<StudyJson> routes = [], saved = [], stack = [];
   String workFilter = '',
-      tab = 'catalog',
       panel = 'related',
       search = '',
       language = '',
@@ -63,6 +79,7 @@ class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _tabs = TabController(length: 3, vsync: this);
     WidgetsBinding.instance.addObserver(this);
     scroll.addListener(() {
       if (material == null || restoringScroll || busy) return;
@@ -107,6 +124,7 @@ class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
     restoreTimer?.cancel();
     accountSubscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    _tabs.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -164,6 +182,7 @@ class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
   Future<void> boot() async {
     final gen = ++generation;
     setState(() => busy = true);
+    unawaited(_loadFullBooks(gen));
     try {
       repo = widget.repository ?? StudyRepository(appStore?.state.auth.userId);
       final oldPositions = await getAllReadingProgress();
@@ -192,6 +211,17 @@ class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
           busy = false;
           ready = true;
         });
+    }
+  }
+
+  Future<void> _loadFullBooks(int gen) async {
+    try {
+      final result = await widget.loadFullBooks();
+      if (mounted && gen == generation) {
+        setState(() => _fullBooks = result.books);
+      }
+    } catch (_) {
+      // The study catalogue is usable while the book registry is unavailable.
     }
   }
 
@@ -384,7 +414,7 @@ class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
       if (mounted)
         setState(() {
           book = b;
-          tab = 'catalog';
+          _tabs.index = _catalogTab;
           material = null;
           notebook = null;
           bookLimit = 100;
@@ -1094,41 +1124,75 @@ class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
           action('Показать ещё', () => setState(() => bookLimit += 100)),
       ];
     }
-    final books = studyList(catalog?['books']);
+    final studyBooks = studyList(catalog?['books']);
+    final engineAliases = _fullBooks.map((edition) => edition.alias).toSet();
+    final languageLabels = {
+      for (final entry in studyBooks)
+        if (entry['languageLabel'] case final String label)
+          entry['language']: label,
+    };
+    final books =
+        <StudyJson>[
+          for (final entry in studyBooks)
+            if (!engineAliases.contains(entry['alias']) &&
+                (entry['category'] != 'liturgical' ||
+                    (entry['available'] as num? ?? 0) > 0 ||
+                    entry['bibleEdition'] != null))
+              entry,
+          for (final edition in _fullBooks)
+            {
+              'title': edition.title,
+              'edition': edition.subtitle,
+              'language': edition.language,
+              'languageLabel': languageLabels[edition.language],
+              'category': 'liturgical',
+              'categoryLabel': 'Богослужебная',
+              'fullBookAddress': FullBookAddress(
+                edition.alias,
+                title: edition.title,
+              ),
+            },
+        ]..sort(
+          (a, b) => studyNormalize(
+            '${a['title']}',
+          ).compareTo(studyNormalize('${b['title']}')),
+        );
     return [
-      if (workFilter.isNotEmpty)
-        action('Все произведения', () => setState(() => workFilter = '')),
-      textField(
-        'Найти книгу или автора',
-        search,
-        (v) => setState(() => search = v),
-      ),
-      choices('Язык', language, [
-        ('', 'Все'),
-        ...books
-            .map((b) => '${b['language'] ?? ''}')
-            .where((v) => v.isNotEmpty)
-            .toSet()
-            .map(
-              (v) => (
-                v,
-                '${books.where((b) => b['language'] == v).firstOrNull?['languageLabel'] ?? v}',
+      if (_showCatalogueFilters) ...[
+        if (workFilter.isNotEmpty)
+          action('Все произведения', () => setState(() => workFilter = '')),
+        textField(
+          'Найти книгу или автора',
+          search,
+          (v) => setState(() => search = v),
+        ),
+        choices('Язык', language, [
+          ('', 'Все'),
+          ...books
+              .map((b) => '${b['language'] ?? ''}')
+              .where((v) => v.isNotEmpty)
+              .toSet()
+              .map(
+                (v) => (
+                  v,
+                  '${books.where((b) => b['language'] == v).firstOrNull?['languageLabel'] ?? v}',
+                ),
               ),
-            ),
-      ], (v) => setState(() => language = v)),
-      choices('Тематика', category, [
-        ('', 'Все'),
-        ...books
-            .map((b) => '${b['category'] ?? ''}')
-            .where((v) => v.isNotEmpty)
-            .toSet()
-            .map(
-              (v) => (
-                v,
-                '${books.where((b) => b['category'] == v).firstOrNull?['categoryLabel'] ?? v}',
+        ], (v) => setState(() => language = v)),
+        choices('Тематика', category, [
+          ('', 'Все'),
+          ...books
+              .map((b) => '${b['category'] ?? ''}')
+              .where((v) => v.isNotEmpty)
+              .toSet()
+              .map(
+                (v) => (
+                  v,
+                  '${books.where((b) => b['category'] == v).firstOrNull?['categoryLabel'] ?? v}',
+                ),
               ),
-            ),
-      ], (v) => setState(() => category = v)),
+        ], (v) => setState(() => category = v)),
+      ],
       ...books
           .where(
             (b) =>
@@ -1140,41 +1204,57 @@ class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
                 (category.isEmpty || b['category'] == category) &&
                 (workFilter.isEmpty || b['workKey'] == workFilter),
           )
-          .map(
-            (b) => card([
+          .map((b) {
+            final fullBook = b['fullBookAddress'];
+            return card([
               Text(
                 '${b['title']}',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              Text(
-                '${b['author'] ?? ''} · ${b['edition'] ?? ''} · ${b['languageLabel'] ?? b['language'] ?? ''}',
-              ),
-              if (b['workKey'] != null)
+              if (fullBook is FullBookAddress) ...[
+                if (b['edition'] case final String edition
+                    when edition.isNotEmpty && edition != b['title'])
+                  Text(edition),
                 action(
-                  'Все редакции произведения',
-                  () => setState(() {
-                    workFilter = b['workKey'];
-                    language = '';
-                    category = '';
-                    search = '';
-                  }),
+                  'Открыть книгу',
+                  () => Navigator.pushNamed(
+                    context,
+                    '/library',
+                    arguments: fullBook,
+                  ),
                 ),
-              Text(
-                (b['available'] as num? ?? 0) > 0
-                    ? 'Текстов доступно: ${b['available']}'
-                    : b['bibleEdition'] != null
-                    ? 'Издание Библии'
-                    : 'Текст пока не подготовлен',
-              ),
-              if ((b['available'] as num? ?? 0) > 0)
-                action('Оглавление', () => unawaited(loadBook(b['id']))),
-              if (b['bibleEdition'] != null)
-                action(
-                  'Открыть Библию',
-                  () => Navigator.pushNamed(context, '/bible'),
+              ] else ...[
+                Text(
+                  '${b['author'] ?? ''} · ${b['edition'] ?? ''} · ${b['languageLabel'] ?? b['language'] ?? ''}',
                 ),
-            ]),
-          ),
+                if (b['workKey'] != null)
+                  action(
+                    'Все редакции произведения',
+                    () => setState(() {
+                      workFilter = b['workKey'];
+                      language = '';
+                      category = '';
+                      search = '';
+                      _showCatalogueFilters = true;
+                    }),
+                  ),
+                Text(
+                  (b['available'] as num? ?? 0) > 0
+                      ? 'Текстов доступно: ${b['available']}'
+                      : b['bibleEdition'] != null
+                      ? 'Издание Библии'
+                      : 'Текст пока не подготовлен',
+                ),
+                if ((b['available'] as num? ?? 0) > 0)
+                  action('Оглавление', () => unawaited(loadBook(b['id']))),
+                if (b['bibleEdition'] != null)
+                  action(
+                    'Открыть Библию',
+                    () => Navigator.pushNamed(context, '/bible'),
+                  ),
+              ],
+            ]);
+          }),
     ];
   }
 
@@ -2233,7 +2313,35 @@ class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Библиотека'),
+        bottom: TabBar(
+          controller: _tabs,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: const [
+            Tab(text: 'Каталог'),
+            Tab(text: 'Моё чтение'),
+            Tab(text: 'Изучить тему'),
+          ],
+          onTap: (_) => setState(() {
+            material = null;
+            book = null;
+            notebook = null;
+            search = '';
+          }),
+        ),
         actions: [
+          if (_inCatalogue)
+            IconButton(
+              tooltip: _showCatalogueFilters
+                  ? 'Скрыть фильтры каталога'
+                  : 'Показать фильтры каталога',
+              isSelected: _showCatalogueFilters,
+              icon: const Icon(Icons.filter_alt_outlined),
+              selectedIcon: const Icon(Icons.filter_alt),
+              onPressed: () => setState(() {
+                _showCatalogueFilters = !_showCatalogueFilters;
+              }),
+            ),
           if (material != null)
             ScriptToggle(
               source: sourceScript,
@@ -2265,30 +2373,7 @@ class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
           child: Column(
             children: [
               if (busy) const LinearProgressIndicator(),
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final (key, title) in [
-                      ('catalog', 'Каталог'),
-                      ('mine', 'Моё чтение'),
-                      ('topics', 'Изучить тему'),
-                    ])
-                      ChoiceChip(
-                        label: Text(title),
-                        selected: tab == key,
-                        onSelected: (_) => setState(() {
-                          tab = key;
-                          material = null;
-                          book = null;
-                          notebook = null;
-                          search = '';
-                        }),
-                      ),
-                  ],
-                ),
-              ),
+              if (_inCatalogue) const FullBookCatalogButton(),
               if (message.isNotEmpty || error.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.all(8),
@@ -2310,36 +2395,37 @@ class _StudyPageState extends State<StudyPage> with WidgetsBindingObserver {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (repo.userId == null)
-                              const Text(
-                                'Записи сохраняются на этом устройстве. Войдите для синхронизации.',
-                              )
-                            else
-                              Wrap(
-                                spacing: 8,
-                                children: [
-                                  action(
-                                    'Синхронизировать',
-                                    () => unawaited(sync()),
-                                  ),
-                                  action('Перенести гостевые записи', () async {
-                                    try {
-                                      final next = await repo.transfer(doc);
-                                      if (mounted) setState(() => doc = next);
-                                      notice(
-                                        'Гостевые записи перенесены без замены существующих.',
-                                      );
-                                    } catch (e) {
-                                      report(e);
-                                    }
-                                  }),
-                                ],
-                              ),
+                            if (!_inCatalogue || _showCatalogueFilters)
+                              if (repo.userId == null)
+                                const Text(
+                                  'Записи сохраняются на этом устройстве. Войдите для синхронизации.',
+                                )
+                              else
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    action(
+                                      'Синхронизировать',
+                                      () => unawaited(sync()),
+                                    ),
+                                    action('Перенести гостевые записи', () async {
+                                      try {
+                                        final next = await repo.transfer(doc);
+                                        if (mounted) setState(() => doc = next);
+                                        notice(
+                                          'Гостевые записи перенесены без замены существующих.',
+                                        );
+                                      } catch (e) {
+                                        report(e);
+                                      }
+                                    }),
+                                  ],
+                                ),
                             if (material != null)
                               ...reader()
-                            else if (tab == 'catalog')
+                            else if (_tabs.index == _catalogTab)
                               ...catalogue()
-                            else if (tab == 'topics')
+                            else if (_tabs.index == _topicsTab)
                               ...topics()
                             else
                               ...mine(),

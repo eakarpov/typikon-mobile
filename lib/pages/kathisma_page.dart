@@ -1,3 +1,4 @@
+import '../components/psalter_book_prayers.dart';
 import '../components/kathisma_ending.dart';
 import '../dto/posledovanie.dart';
 import 'dart:async';
@@ -86,6 +87,8 @@ class _Part {
 /// стирает само хранилище.
 class KathismaPage extends StatefulWidget {
   final int number;
+  final bool openingPrayer, closingPrayer;
+  final Future<Posledovanie> Function(String key)? bookPrayersLoader;
 
   /// Поминальное чтение: молитвы с именами усопших на славах.
   final bool departed;
@@ -101,6 +104,9 @@ class KathismaPage extends StatefulWidget {
     super.key,
     required this.number,
     this.departed = false,
+    this.openingPrayer = false,
+    this.closingPrayer = false,
+    this.bookPrayersLoader,
     this.loadChapter,
     this.prayersLoader,
     this.endingLoader,
@@ -201,7 +207,10 @@ class _KathismaPageState extends State<KathismaPage>
   Future<Map<int, BibleChapter>> _loadChapters() async {
     final loader =
         widget.loadChapter ?? (int psalm) => getBibleChapter("psaltir", psalm);
-    final psalms = _parts.map((part) => part.psalm).toSet().toList()..sort();
+    final psalms = {
+      ..._parts.map((part) => part.psalm),
+      if (widget.closingPrayer) psalm151,
+    }.toList()..sort();
     final loaded = await Future.wait(psalms.map(loader));
     return Map<int, BibleChapter>.fromIterables(psalms, loaded);
   }
@@ -383,7 +392,10 @@ class _KathismaPageState extends State<KathismaPage>
     final fontSize = settings.fontSize.toDouble();
 
     Widget? lastPsalmCaption;
-    final blocks = <Widget>[];
+    final blocks = <Widget>[
+      if (widget.openingPrayer)
+        PsalterBookPrayers(before: true, loader: widget.bookPrayersLoader),
+    ];
     var breakIndex = 0;
     for (final part in _parts) {
       final chapter = chapters[part.psalm];
@@ -437,7 +449,7 @@ class _KathismaPageState extends State<KathismaPage>
           blocks.add(
             NamedPrayerBlock(
               prayers.forSlava(breakIndex),
-              showNotice: prayers.slots.isNotEmpty || breakIndex == 0,
+              showNotice: breakIndex == 0,
               fallbackText: breakText,
               onRetry: _refreshPrayers,
             ),
@@ -451,7 +463,8 @@ class _KathismaPageState extends State<KathismaPage>
         blocks.add(
           NamedPrayerBlock(
             prayers.forSlava(2),
-            showNotice: prayers.slots.isNotEmpty || breakIndex == 0,
+            lastSlava: true,
+            showNotice: breakIndex == 0,
             onRetry: _refreshPrayers,
           ),
         );
@@ -459,13 +472,35 @@ class _KathismaPageState extends State<KathismaPage>
       if (prayers == null) {
         blocks.add(_BreakLine(psalterDoxology));
       }
-      blocks.add(_BreakLine(kathismaEnd));
+      if (prayers == null) blocks.add(_BreakLine(kathismaEnd));
       if (widget.departed)
         blocks.add(
           KathismaEnding(number: widget.number, loader: widget.endingLoader),
         );
     }
 
+    if (widget.closingPrayer) {
+      final extra = chapters[psalm151];
+      if (extra != null) {
+        blocks.add(
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Text('Псалом 151 (дополнительный)'),
+          ),
+        );
+        blocks.add(
+          VerseListView(
+            verses: extra.versesFor(0),
+            fontSize: fontSize,
+            fontFamily: fontFamily,
+            script: script,
+          ),
+        );
+      }
+      blocks.add(
+        PsalterBookPrayers(before: false, loader: widget.bookPrayersLoader),
+      );
+    }
     return SingleChildScrollView(
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 32.0),

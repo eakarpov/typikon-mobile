@@ -158,6 +158,7 @@ const List<MenuSection> drawerSections = <MenuSection>[
       MenuEntry("Главная страница", "/"),
       MenuEntry("Калькулятор чтений на день", "/calculator"),
       MenuEntry("Памяти на день", "/day-saints"),
+      MenuEntry("Месяцеслов", "/mesyatseslov"),
     ],
   ),
   MenuSection(
@@ -179,13 +180,15 @@ const List<MenuSection> drawerSections = <MenuSection>[
   MenuSection(
     title: "Моё",
     entries: <MenuEntry>[
+      MenuEntry("Аккаунт", "/account"),
       MenuEntry("Избранное", "/favourites"),
       MenuEntry("Мои заметки", "/notes", visibility: MenuVisibility.signedIn),
+      MenuEntry("Исповедь", "/confession"),
       MenuEntry("Правило", practiceRoute),
       MenuEntry("Помянник", "/pomyannik", requiresSignIn: true),
       MenuEntry(
-        "Поданные записки",
-        "/pomyannik/prinyatye",
+        "Кабинет иерея",
+        "/priest",
         visibility: MenuVisibility.commemorator,
       ),
     ],

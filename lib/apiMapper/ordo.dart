@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../api/ordo.dart';
+import '../api/ordo_selection.dart';
 import '../dto/ordo.dart';
 import '../dto/ordo_services.dart';
 import '../domain/ordo_package.dart';
@@ -30,6 +31,10 @@ Future<OrdoServices> getOrdoServices(
   DateTime date, {
   Future<http.Response> Function(DateTime)? fetch,
 }) async {
+  if (fetch == null) {
+    final saved = await getSavedOrdoDay(ordoDayDate(date));
+    if (saved != null) return saved;
+  }
   final response = await (fetch ?? fetchOrdoServices)(date);
   if (response.statusCode == 401 || response.statusCode == 403) {
     throw const ApiUnauthorizedException(

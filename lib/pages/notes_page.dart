@@ -104,7 +104,7 @@ class _NotesPageState extends State<NotesPage> {
                         textAlign: TextAlign.center,
                       ),
                       TextButton(
-                        onPressed: () => Navigator.pushNamed(context, "/settings"),
+                        onPressed: () => Navigator.pushNamed(context, "/account"),
                         child: const Text("Войти"),
                       ),
                     ],

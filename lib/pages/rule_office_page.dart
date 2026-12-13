@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 import 'package:flutter/material.dart';
 import '../apiMapper/reading.dart';
 import '../apiMapper/singing.dart';
@@ -92,7 +93,9 @@ class _RuleOfficePageState extends State<RuleOfficePage> {
             Widget text(String content) => FusionTextWidgets(
               text: content,
               footnotes: data.reading.footnotes,
-              fontFamily: data.reading.csSource ? 'Monomakh' : 'OldStandard',
+              fontFamily: data.reading.csSource
+                  ? churchReadingFont(context)
+                  : 'OldStandard',
             );
             return SingleChildScrollView(
               padding: const EdgeInsets.all(16),
@@ -106,9 +109,9 @@ class _RuleOfficePageState extends State<RuleOfficePage> {
                       text(split.$1),
                     if (widget.target.needsCanon) ...[
                       if (split == null)
-                        const Text('В тексте не найдено место канона.')
+                        Text('В тексте не найдено место канона.')
                       else if (data.canon == null) ...[
-                        const Text(
+                        Text(
                           'Не удалось загрузить канон для этого дня и гласа.',
                         ),
                         TextButton(

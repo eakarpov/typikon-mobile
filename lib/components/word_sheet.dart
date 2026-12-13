@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../apiMapper/reference.dart';
@@ -100,13 +101,17 @@ class _WordSheetState extends State<WordSheet> {
             children: [
               Text(
                 widget.word,
-                style: const TextStyle(fontFamily: "Monomakh", fontSize: 26.0),
+                style: TextStyle(
+                  fontFamily: churchReadingFont(context),
+                  fontFamilyFallback: readingFontFallbacks,
+                  fontSize: 26.0,
+                ),
               ),
               const SizedBox(height: 12.0),
               if (widget.hasMeaningContext) ...[
                 Text('Значение здесь', style: theme.textTheme.titleMedium),
                 if (widget.meanings.isEmpty)
-                  const Text('Значение в этом контексте не подготовлено.'),
+                  Text('Значение в этом контексте не подготовлено.'),
                 for (final meaning in widget.meanings) ...[
                   Text(meaning.title, style: theme.textTheme.titleSmall),
                   Text(meaning.text),
@@ -130,14 +135,14 @@ class _WordSheetState extends State<WordSheet> {
                         ),
                         TextButton(
                           onPressed: () => setState(_load),
-                          child: const Text("Повторить"),
+                          child: Text("Повторить"),
                         ),
                       ],
                     );
                   }
                   if (future.connectionState != ConnectionState.done ||
                       !future.hasData) {
-                    return const Padding(
+                    return Padding(
                       padding: EdgeInsets.symmetric(vertical: 16.0),
                       child: Center(child: CircularProgressIndicator()),
                     );
@@ -186,8 +191,9 @@ class _WordSheetState extends State<WordSheet> {
               children: [
                 Text(
                   stress.spelling,
-                  style: const TextStyle(
-                    fontFamily: "Monomakh",
+                  style: TextStyle(
+                    fontFamily: churchReadingFont(context),
+                    fontFamilyFallback: readingFontFallbacks,
                     fontSize: 22.0,
                   ),
                 ),
@@ -253,7 +259,11 @@ class _WordSheetState extends State<WordSheet> {
           contentPadding: EdgeInsets.zero,
           title: Text(
             first.spelling,
-            style: const TextStyle(fontFamily: "Monomakh", fontSize: 20.0),
+            style: TextStyle(
+              fontFamily: churchReadingFont(context),
+              fontFamilyFallback: readingFontFallbacks,
+              fontSize: 20.0,
+            ),
           ),
           subtitle: Text.rich(
             TextSpan(
@@ -261,7 +271,10 @@ class _WordSheetState extends State<WordSheet> {
                 const TextSpan(text: "от "),
                 TextSpan(
                   text: first.lexeme,
-                  style: const TextStyle(fontFamily: "Monomakh"),
+                  style: TextStyle(
+                    fontFamily: churchReadingFont(context),
+                    fontFamilyFallback: readingFontFallbacks,
+                  ),
                 ),
                 if (parses.isNotEmpty)
                   TextSpan(text: ": ${parses.join("; или ")}"),
@@ -293,10 +306,8 @@ class _WordSheetState extends State<WordSheet> {
         }
         return ListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text("Статья в словаре"),
-          subtitle: const Text(
-            "Разбора этой формы нет, но слово в словаре есть.",
-          ),
+          title: Text("Статья в словаре"),
+          subtitle: Text("Разбора этой формы нет, но слово в словаре есть."),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _openLexeme(id),
         );

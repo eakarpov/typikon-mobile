@@ -1,7 +1,9 @@
+import '../fonts/reading_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../dto/pomyannik.dart';
 import '../utils/pomyannik_labels.dart';
+import '../utils/church_breathing.dart';
 
 /// САМА ЗАПИСКА — тот лист, что подают.
 ///
@@ -28,14 +30,15 @@ class NoteSheetView extends StatelessWidget {
     required this.sheet,
     required this.vocabulary,
     this.cross = true,
+    this.markUndeclined = false,
   });
 
   final NoteSheet sheet;
   final Vocabulary vocabulary;
   final bool cross;
+  final bool markUndeclined;
 
   static const String _crossGlyph = "☦";
-  static const String _font = "Monomakh";
 
   @override
   Widget build(BuildContext context) {
@@ -46,21 +49,31 @@ class NoteSheetView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (cross)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(bottom: 8.0),
             child: Text(
               _crossGlyph,
               textAlign: TextAlign.center,
-              style: TextStyle(fontFamily: _font, fontSize: 24.0),
+              style: TextStyle(
+                fontFamily: churchReadingFont(context),
+                fontFamilyFallback: readingFontFallbacks,
+                fontSize: 24.0,
+              ),
             ),
           ),
         if (living.isNotEmpty)
-          _Group(title: "ѡ҆ здра́вїи", names: living, vocabulary: vocabulary),
+          _Group(
+            title: "ѡ҆ здра́вїи",
+            names: living,
+            vocabulary: vocabulary,
+            markUndeclined: markUndeclined,
+          ),
         if (departed.isNotEmpty)
           _Group(
             title: "ѡ҆ ᲂу҆поко́енїи",
             names: departed,
             vocabulary: vocabulary,
+            markUndeclined: markUndeclined,
           ),
       ],
     );
@@ -72,8 +85,10 @@ class _Group extends StatelessWidget {
     required this.title,
     required this.names,
     required this.vocabulary,
+    this.markUndeclined = false,
   });
 
+  final bool markUndeclined;
   final String title;
   final List<NoteName> names;
   final Vocabulary vocabulary;
@@ -87,13 +102,25 @@ class _Group extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              fontFamily: NoteSheetView._font,
+            style: TextStyle(
+              fontFamily: churchReadingFont(context),
+              fontFamilyFallback: readingFontFallbacks,
               fontSize: 18.0,
+              color:
+                  Theme.of(context).scaffoldBackgroundColor.computeLuminance() <
+                      0.5
+                  ? const Color(0xFFFF8A80)
+                  : const Color(0xFFB71C1C),
             ),
           ),
           const SizedBox(height: 6.0),
-          ...names.map((name) => _Name(name: name, vocabulary: vocabulary)),
+          ...names.map(
+            (name) => _Name(
+              name: name,
+              vocabulary: vocabulary,
+              markUndeclined: markUndeclined,
+            ),
+          ),
         ],
       ),
     );
@@ -101,7 +128,12 @@ class _Group extends StatelessWidget {
 }
 
 class _Name extends StatelessWidget {
-  const _Name({required this.name, required this.vocabulary});
+  const _Name({
+    required this.name,
+    required this.vocabulary,
+    this.markUndeclined = false,
+  });
+  final bool markUndeclined;
 
   final NoteName name;
   final Vocabulary vocabulary;
@@ -122,12 +154,22 @@ class _Name extends StatelessWidget {
               .where((s) => s.isNotEmpty)
               .join(' ');
 
+    final text = capitalize(
+      name.slavonic?.isNotEmpty == true
+          ? withInitialBreathing(name.text)
+          : name.text,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2.0),
       child: Text(
-        rank.isEmpty ? capitalize(name.text) : "$rank ${capitalize(name.text)}",
+        (rank.isEmpty ? text : "$rank $text") +
+            (markUndeclined && !name.declined ? "*" : ""),
         textAlign: TextAlign.center,
-        style: const TextStyle(fontFamily: NoteSheetView._font, fontSize: 18.0),
+        style: TextStyle(
+          fontFamily: churchReadingFont(context),
+          fontFamilyFallback: readingFontFallbacks,
+          fontSize: 18.0,
+        ),
       ),
     );
   }

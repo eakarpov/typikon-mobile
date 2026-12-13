@@ -26,7 +26,9 @@ void main() {
     expect(notice.shows, isTrue);
     expect(notice.body, contains("Успение"));
     expect(notice.body, contains("чтений: 2"));
-    expect(notice.payload, "reading:uspenie");
+    expect(notice.payload, 'reading-day:2026-09-09');
+    expect(readingNotificationDate(notice.payload!), DateTime(2026, 9, 9));
+    expect(readingNotificationDate('reading-day:2026-02-31'), isNull);
   });
 
   test("до назначенного часа молчит", () {

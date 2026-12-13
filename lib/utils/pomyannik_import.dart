@@ -31,19 +31,22 @@ class ImportedName {
   });
 
   Map<String, dynamic> toInput(String kind) => {
-        "name": name,
-        "kind": kind,
-        if (rank != null) "rank": rank,
-        if (relation != null) "relation": relation,
-      };
+    "name": name,
+    "kind": kind,
+    if (rank != null) "rank": rank,
+    if (relation != null) "relation": relation,
+  };
 
-  ImportedName copyWith({String? name, Object? rank = _keep, Object? relation = _keep}) =>
-      ImportedName(
-        raw: raw,
-        name: name ?? this.name,
-        rank: rank == _keep ? this.rank : rank as String?,
-        relation: relation == _keep ? this.relation : relation as String?,
-      );
+  ImportedName copyWith({
+    String? name,
+    Object? rank = _keep,
+    Object? relation = _keep,
+  }) => ImportedName(
+    raw: raw,
+    name: name ?? this.name,
+    rank: rank == _keep ? this.rank : rank as String?,
+    relation: relation == _keep ? this.relation : relation as String?,
+  );
 }
 
 const Object _keep = Object();
@@ -118,7 +121,12 @@ ImportResult parseNameList(
   return ImportResult(names: names, headers: headers, duplicates: duplicates);
 }
 
-ImportedName? _parseLine(String raw, String cleaned, List<RankInfo> ranks, String kind) {
+ImportedName? _parseLine(
+  String raw,
+  String cleaned,
+  List<RankInfo> ranks,
+  String kind,
+) {
   var rest = cleaned;
 
   String? relation;
@@ -148,7 +156,7 @@ ImportedName? _parseLine(String raw, String cleaned, List<RankInfo> ranks, Strin
 /// Обиходные сокращения, которые началом слова не разрешаются.
 ///
 /// «Прот.» подходит и протоиерею, и протодиакону, «иер.» — и иерею, и
-/// иеромонаху, «архи.» — и архиерею, и архимандриту. В церковном обиходе за
+/// иеромонаху, «архи.» — и архиепископу, и архимандриту. В церковном обиходе за
 /// каждым из них закреплено одно чтение, и здесь записано именно оно: правило
 /// по началу слова его не выведет, а отказывать в самом частом сокращении из-за
 /// того, что где-то рядом есть похожее, — значит не разобрать половину списков.
@@ -162,7 +170,13 @@ const Map<String, String> _conventional = {
   "иером": "ieromonah",
   "диак": "diakon",
   "архим": "arhimandrit",
-  "архиер": "arhierey",
+  "еп": "episkop",
+  "архиеп": "arhiepiskop",
+  "митр": "mitropolit",
+  "патр": "patriarh",
+  "протопр": "protopresviter",
+  "иерод": "ierodiakon",
+  "схиархим": "shiarhimandrit",
   "игум": "igumen",
   "схим": "shimonah",
 };

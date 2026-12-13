@@ -93,6 +93,28 @@ class MainActivity: FlutterActivity() {
                     }
                     webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
                 }
+            } else if (call.method == "persistConfessionStorage") {
+                // The secure storage plugin writes with apply(). A commit on
+                // each of the same files waits for the pending disk writes.
+                Thread {
+                    val files = listOf(
+                        "confession_private",
+                        "FlutterSecureKeyStorage:confession_private",
+                        "FlutterSecureStorageConfiguration:confession_private"
+                    )
+                    val saved = try {
+                        files.map { name ->
+                            applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+                                .edit().commit()
+                        }.all { it }
+                    } catch (_: Exception) {
+                        false
+                    }
+                    runOnUiThread {
+                        if (saved) result.success(null)
+                        else result.error("WRITE_FAILED", "Could not persist private storage.", null)
+                    }
+                }.start()
             } else if (call.method == "setKeepScreenOn") {
                 if (call.arguments == true) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

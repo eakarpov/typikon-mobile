@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 import 'package:typikon/components/api_error_view.dart';
 import 'package:typikon/apiMapper/session.dart';
 import 'package:flutter/material.dart';
@@ -148,10 +149,10 @@ class _ReadingPlanPageState extends State<ReadingPlanPage>
   Widget build(BuildContext context) {
     final p = _plan;
     return Scaffold(
-      appBar: AppBar(title: const Text('Личный план чтения')),
+      appBar: AppBar(title: Text('Личный план чтения')),
       backgroundColor: readingBackgroundColor(context),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
@@ -160,10 +161,10 @@ class _ReadingPlanPageState extends State<ReadingPlanPage>
                   if (_error != null) Text(_error!),
                   TextButton(
                     onPressed: _busy ? null : _load,
-                    child: const Text('Обновить план'),
+                    child: Text('Обновить план'),
                   ),
                   if (p == null && _error == null)
-                    const Text(
+                    Text(
                       'План пока не создан. Создайте личный план на сайте в той же учётной записи.',
                     ),
                   if (p != null) ...[
@@ -172,33 +173,33 @@ class _ReadingPlanPageState extends State<ReadingPlanPage>
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     if (p.status == 'paused')
-                      const Text(
+                      Text(
                         'План на паузе. Напоминания не отправляются; после возобновления действует сохранённое расписание.',
                       ),
-                    if (p.status == 'completed') const Text('План завершён.'),
+                    if (p.status == 'completed') Text('План завершён.'),
                     Wrap(
                       spacing: 8,
                       children: [
                         if (p.status == 'active')
                           TextButton(
                             onPressed: _busy ? null : () => _act('pause'),
-                            child: const Text('Приостановить план'),
+                            child: Text('Приостановить план'),
                           ),
                         if (p.status == 'paused')
                           TextButton(
                             onPressed: _busy ? null : () => _act('resume'),
-                            child: const Text('Возобновить план'),
+                            child: Text('Возобновить план'),
                           ),
                       ],
                     ),
                     const Divider(),
-                    const Text(
+                    Text(
                       'Напоминания в приложении',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Напоминать об очередном чтении'),
+                      title: Text('Напоминать об очередном чтении'),
                       value: _enabled,
                       onChanged: _busy || p.status == 'completed'
                           ? null
@@ -260,21 +261,19 @@ class _ReadingPlanPageState extends State<ReadingPlanPage>
                               final z = await deviceTimeZone();
                               if (mounted) setState(() => _zone.text = z);
                             },
-                      child: const Text('Использовать часовой пояс телефона'),
+                      child: Text('Использовать часовой пояс телефона'),
                     ),
                     FilledButton(
                       onPressed: _busy || _enabled && _days.isEmpty
                           ? null
                           : () => _act('reminder', settings: true),
-                      child: const Text('Сохранить напоминания'),
+                      child: Text('Сохранить напоминания'),
                     ),
                     TextButton(
                       onPressed: _busy ? null : _connect,
-                      child: const Text(
-                        'Подключить этот телефон к уведомлениям',
-                      ),
+                      child: Text('Подключить этот телефон к уведомлениям'),
                     ),
-                    const Text(
+                    Text(
                       'Выбранное время считается в указанном поясе. Пропуски не накапливаются. Для получения push нужны сеть и разрешение уведомлений.',
                     ),
                     const Divider(),
@@ -295,7 +294,7 @@ class _ReadingPlanPageState extends State<ReadingPlanPage>
                             text: p.current!.content!,
                             footnotes: p.current!.footnotes,
                             fontFamily: p.current!.csSource
-                                ? 'Monomakh'
+                                ? churchReadingFont(context)
                                 : 'OldStandard',
                           ),
                     ],

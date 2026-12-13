@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 import 'package:flutter/material.dart';
 
 import 'package:typikon/dto/calendar.dart';
@@ -42,12 +43,14 @@ class VerseListView extends StatelessWidget {
     final fontFamily = presentFont(this.fontFamily, script, setting);
     final baseStyle = TextStyle(
       fontFamily: fontFamily,
+      fontFamilyFallback: readingFontFallbacks,
       fontSize: fontSize,
       height: readingLineHeight(context),
       color: readingTextColor(context),
     );
     final numberStyle = TextStyle(
       fontFamily: fontFamily,
+      fontFamilyFallback: readingFontFallbacks,
       fontSize: fontSize * 0.7,
       fontFeatures: const [FontFeature.superscripts()],
       color: Colors.red,
@@ -63,12 +66,23 @@ class VerseListView extends StatelessWidget {
       text: TextSpan(
         style: baseStyle,
         children: verses.expand((v) {
-          final notesForVerse = notes.where((n) =>
-              n.selection.type == 'verse' && n.selection.chapter == v.chapter && n.selection.verse == v.verse
-          ).toList();
+          final notesForVerse = notes
+              .where(
+                (n) =>
+                    n.selection.type == 'verse' &&
+                    n.selection.chapter == v.chapter &&
+                    n.selection.verse == v.verse,
+              )
+              .toList();
           return [
             TextSpan(text: "${v.verse} ", style: numberStyle),
-            ...buildHighlightedSpans("${presentScript(v.content, script, setting)} ", baseStyle, notesForVerse, onTapNote ?? (_) {}, nightPalette: ServiceNightPalette.isActive(context)),
+            ...buildHighlightedSpans(
+              "${presentScript(v.content, script, setting)} ",
+              baseStyle,
+              notesForVerse,
+              onTapNote ?? (_) {},
+              nightPalette: ServiceNightPalette.isActive(context),
+            ),
           ];
         }).toList(),
       ),

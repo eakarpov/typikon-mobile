@@ -73,7 +73,8 @@ class ChangeReminderSourceAction {
   ChangeReminderSourceAction(this.reminderSource);
 
   @override
-  String toString() => 'ChangeReminderSourceAction{reminderSource: $reminderSource}';
+  String toString() =>
+      'ChangeReminderSourceAction{reminderSource: $reminderSource}';
 }
 
 /// Междустрочный интервал чтений.
@@ -103,7 +104,8 @@ class ChangeReadingMeasureAction {
   ChangeReadingMeasureAction(this.readingMeasure);
 
   @override
-  String toString() => 'ChangeReadingMeasureAction{readingMeasure: $readingMeasure}';
+  String toString() =>
+      'ChangeReadingMeasureAction{readingMeasure: $readingMeasure}';
 }
 
 class ChangeFontSizeAction {
@@ -176,7 +178,8 @@ class ToggleFavouriteAction {
   final String textId;
   final DateTime at;
 
-  ToggleFavouriteAction(this.textId, {DateTime? at}) : at = at ?? DateTime.now();
+  ToggleFavouriteAction(this.textId, {DateTime? at})
+    : at = at ?? DateTime.now();
 
   @override
   String toString() {
@@ -248,3 +251,8 @@ class CommemoratorCheckedAction {
 }
 
 class SignOutAction {}
+
+class ChangeQuickAccessAction {
+  final List<String> ids;
+  ChangeQuickAccessAction(this.ids);
+}

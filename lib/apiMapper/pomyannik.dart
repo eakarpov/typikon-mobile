@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../api/pomyannik.dart' as api;
 import '../dto/paged.dart';
+import '../dto/note_quota.dart';
 import '../dto/pomyannik.dart';
 import 'session.dart';
 import 'v2/errors.dart';
@@ -138,14 +139,24 @@ Future<Zapiska> sendNote(
   List<String> personIds, {
   String? code,
   String? slug,
+  bool queue = false,
+  String? requestId,
 }) async {
   final response = await withSession(
-    () => api.sendNote(kind, personIds, code: code, slug: slug),
+    () => api.sendNote(kind, personIds, code: code, slug: slug, queue: queue, requestId: requestId),
   );
   if (response.statusCode == 201) {
     return Zapiska.fromJson(jsonDecode(response.body)["note"] ?? const {});
   }
   throwV2Error(response, "Не удалось подать записку");
+}
+
+Future<NoteQuota> getNoteQuota() async {
+  final response = await withSession(api.fetchNoteQuota);
+  if (response.statusCode == 200) {
+    return NoteQuota.fromJson(jsonDecode(response.body));
+  }
+  throwV2Error(response, "Не удалось загрузить недельный лимит");
 }
 
 Future<Paged<Zapiska>> getSentNotes({int offset = 0}) async {

@@ -1,3 +1,5 @@
+import '../utils/reading_style.dart';
+import '../fonts/reading_fonts.dart';
 import 'dart:async';
 import '../domain/prayer_circle.dart';
 import '../store/prayer_circle.dart';
@@ -303,13 +305,13 @@ class _CommunionPageState extends State<CommunionPage> {
   Widget build(BuildContext context) {
     if (!_hasPlan) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Причастие')),
+        appBar: AppBar(title: Text('Причастие')),
         body: ListView(
           children: [
             ListTile(
               leading: const Icon(Icons.event),
-              title: const Text('Выбрать день причащения'),
-              subtitle: const Text(
+              title: Text('Выбрать день причащения'),
+              subtitle: Text(
                 'Выберите дату, чтобы составить подготовку. '
                 'Напоминания включаются отдельно.',
               ),
@@ -350,10 +352,7 @@ class _CommunionPageState extends State<CommunionPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          "Причастие",
-          style: TextStyle(fontFamily: "OldStandard"),
-        ),
+        title: Text("Причастие", style: TextStyle(fontFamily: "OldStandard")),
       ),
       body: ListView(
         children: <Widget>[
@@ -371,7 +370,7 @@ class _CommunionPageState extends State<CommunionPage> {
             ),
           ),
           SwitchListTile(
-            title: const Text('Напоминать о подготовке'),
+            title: Text('Напоминать о подготовке'),
             subtitle: Text(
               !_hasPlan
                   ? 'Сначала выберите день причащения'
@@ -435,7 +434,7 @@ class _DateTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       leading: const Icon(Icons.event),
-      title: const Text("День причащения"),
+      title: Text("День причащения"),
       subtitle: Text(dayLabel(date)),
       trailing: const Icon(Icons.edit_calendar_outlined),
       onTap: onTap,
@@ -491,13 +490,13 @@ class CommunionAssembledPage extends StatelessWidget {
                       if (row['note'] != null)
                         Text(
                           row['note'] as String,
-                          style: const TextStyle(fontStyle: FontStyle.italic),
+                          style: TextStyle(fontStyle: FontStyle.italic),
                         ),
                       if (row['kind'] == 'rubric')
                         Text(
                           row['text'] as String,
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
+                            color: readingRubricColor(context),
                             fontStyle: FontStyle.italic,
                           ),
                         )
@@ -513,7 +512,7 @@ class CommunionAssembledPage extends StatelessWidget {
                             row['footnotes'] as List? ?? [],
                           ),
                           fontFamily: row['language'] == 'cu'
-                              ? 'Monomakh'
+                              ? churchReadingFont(context)
                               : 'OldStandard',
                         ),
                       if ((row['repeatCount'] as int? ?? 1) > 1)

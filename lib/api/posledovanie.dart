@@ -18,13 +18,14 @@ Future<http.Response> fetchPosledovanie(
   String lang = "cu",
   String gender = "m",
 }) {
+  final revision = key == "psaltir-before" || key == "psaltir-after"
+      ? "v2:"
+      : "";
   return cachedFetch(
-    "posledovanie:$key:$lang:$gender",
-    () => v2Get(v2Uri("/posledovanie", {
-      "key": key,
-      "lang": lang,
-      "gender": gender,
-    })),
+    "posledovanie:$revision$key:$lang:$gender",
+    () => v2Get(
+      v2Uri("/posledovanie", {"key": key, "lang": lang, "gender": gender}),
+    ),
     ttl: const Duration(days: 30),
     isCacheable: (body) {
       final decoded = jsonDecode(body);

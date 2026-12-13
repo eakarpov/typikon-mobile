@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 
 import 'package:flutter_redux/flutter_redux.dart';
 import 'package:flutter/material.dart';
@@ -52,21 +53,26 @@ class FusionTextWidgets extends StatelessWidget {
           TextSpan(
             // text: beforeText,
             style: TextStyle(
-              fontFamily: fontFamily,
-              fontSize: StoreProvider.of<AppState>(context).state.settings.fontSize.toDouble(),
+              fontFamily: readingFontFamily(context, fontFamily),
+              fontFamilyFallback: readingFontFallbacks,
+              fontSize: StoreProvider.of<AppState>(
+                context,
+              ).state.settings.fontSize.toDouble(),
               height: readingLineHeight(context),
               color: readingTextColor(context),
             ),
             children: buildFootlinks(
-                beforeText,
-                StoreProvider.of<AppState>(context).state.settings.fontSize.toDouble(),
+              beforeText,
+              StoreProvider.of<AppState>(
                 context,
-                footnotes,
-                fontFamily,
-                notes,
-                onTapNote,
-                searchMatches,
-                activeMatch,
+              ).state.settings.fontSize.toDouble(),
+              context,
+              footnotes,
+              fontFamily,
+              notes,
+              onTapNote,
+              searchMatches,
+              activeMatch,
             ),
           ),
         );
@@ -77,10 +83,13 @@ class FusionTextWidgets extends StatelessWidget {
           TextSpan(
             text: match.group(1),
             style: TextStyle(
-              fontFamily: fontFamily,
-              fontSize: StoreProvider.of<AppState>(context).state.settings.fontSize.toDouble(),
+              fontFamily: readingFontFamily(context, fontFamily),
+              fontFamilyFallback: readingFontFallbacks,
+              fontSize: StoreProvider.of<AppState>(
+                context,
+              ).state.settings.fontSize.toDouble(),
               height: readingLineHeight(context),
-              color: Colors.red,
+              color: readingRubricColor(context),
             ),
             // children: buildFootlinks(
             //     match.group(1) as String,
@@ -100,21 +109,26 @@ class FusionTextWidgets extends StatelessWidget {
         TextSpan(
           // text: remainingText,
           style: TextStyle(
-            fontFamily: fontFamily,
-            fontSize: StoreProvider.of<AppState>(context).state.settings.fontSize.toDouble(),
+            fontFamily: readingFontFamily(context, fontFamily),
+            fontFamilyFallback: readingFontFallbacks,
+            fontSize: StoreProvider.of<AppState>(
+              context,
+            ).state.settings.fontSize.toDouble(),
             height: readingLineHeight(context),
             color: readingTextColor(context),
           ),
           children: buildFootlinks(
-              remainingText,
-              StoreProvider.of<AppState>(context).state.settings.fontSize.toDouble(),
+            remainingText,
+            StoreProvider.of<AppState>(
               context,
-              footnotes,
-              fontFamily,
-              notes,
-              onTapNote,
-              searchMatches,
-              activeMatch,
+            ).state.settings.fontSize.toDouble(),
+            context,
+            footnotes,
+            fontFamily,
+            notes,
+            onTapNote,
+            searchMatches,
+            activeMatch,
           ),
         ),
       );
@@ -129,9 +143,7 @@ class FusionTextWidgets extends StatelessWidget {
       selectionColor: DefaultSelectionStyle.of(context).selectionColor,
       // Щипок на экране чтения (см. `components/pinch_zoom.dart`).
       textScaler: ReadingZoom.scalerOf(context),
-      text: TextSpan(
-        children: widgets,
-      ),
+      text: TextSpan(children: widgets),
     );
   }
 }

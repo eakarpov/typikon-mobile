@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:redux/redux.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,12 +10,8 @@ import 'package:typikon/store/index.dart';
 import 'package:typikon/store/store.dart';
 import 'package:typikon/utils/commemorator.dart';
 
-/// Приём записок открывают не входом, а подтверждением в личном кабинете.
-///
-/// Отдельной ручки, чтобы о подтверждении спросить, у сервера нет: единственный
-/// признак — как он отвечает на сам раздел. Прежде раздел показывался всякому
-/// вошедшему, и неподтверждённый открывал заглушку «приём вам не открыт» —
-/// обещание возможности, которой у него нет.
+/// Право подтверждает серверный профиль, а не сам факт входа.
+/// Кэш не должен теряться после перезапуска или переходить к другому аккаунту.
 void main() {
   // createReduxStore читает SharedPreferences — это плагин платформы.
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -34,7 +31,7 @@ void main() {
   }
 
   test("пункт меню объявлен видимым только подтверждённому", () {
-    final entry = allMenuEntries.firstWhere((e) => e.route == "/pomyannik/prinyatye");
+    final entry = allMenuEntries.firstWhere((e) => e.route == "/priest");
 
     expect(entry.visibility, MenuVisibility.commemorator);
   });
@@ -96,6 +93,18 @@ void main() {
     await refreshCommemorator();
 
     expect(asked, 0);
+  });
+
+  test('запоздалый ответ не переносит права в другой аккаунт', () async {
+    final store = await signedIn();
+    final pending = Completer<bool>();
+    askServer = () => pending.future;
+    final refresh = refreshCommemorator();
+    store.dispatch(SignOutAction());
+    store.dispatch(SignInSuccessAction(userId: 'u2'));
+    pending.complete(true);
+    await refresh;
+    expect(store.state.auth.isCommemorator, isFalse);
   });
 
   test("выход стирает признак", () async {

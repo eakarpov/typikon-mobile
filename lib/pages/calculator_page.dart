@@ -1,19 +1,16 @@
+import '../components/day_reading.dart';
+import '../components/day_offline_button.dart';
 import 'package:flutter/material.dart';
 
-import 'package:typikon/utils/reading_style.dart';
 import 'package:intl/intl.dart';
 
 import 'package:typikon/apiMapper/calendar.dart';
 import 'package:typikon/dto/calendar.dart';
 import 'package:typikon/components/async_view.dart';
 import 'package:typikon/components/table_of_contents.dart';
-import 'package:typikon/components/verse_list.dart';
-import 'package:typikon/components/selection_menu.dart';
 import 'package:typikon/components/day_memories.dart';
 import 'package:typikon/components/trapeza_line.dart';
-import 'package:typikon/utils/bible_route.dart';
 import 'package:typikon/utils/selected_day.dart';
-import 'package:typikon/utils/script_convert.dart';
 
 class CalculatorPage extends StatefulWidget {
   const CalculatorPage(context, {super.key});
@@ -26,15 +23,17 @@ class _Section {
   final String title;
   final List<CalendarDayPartItem> items;
 
-  _Section(this.title, this.items);
+  final int index;
+
+  _Section(this.index, this.title, this.items);
 }
 
 class _CalculatorPageState extends State<CalculatorPage>
     with WidgetsBindingObserver, SelectedDay {
   late Future<CalendarDay> currentDay;
 
-  final Map<String, GlobalKey> _sectionKeys = {};
-  final Map<String, GlobalKey> _itemKeys = {};
+  final Map<int, GlobalKey> _sectionKeys = {};
+  final Map<(int, int), GlobalKey> _itemKeys = {};
 
   Future<void> _refresh() {
     reloadSelectedDay();
@@ -47,95 +46,71 @@ class _CalculatorPageState extends State<CalculatorPage>
     currentDay = getCalendarDay(SelectedDay.keyOf(day));
   }
 
-  GlobalKey _sectionKey(String title) => _sectionKeys.putIfAbsent(title, () => GlobalKey());
-  GlobalKey _itemKey(String id) => _itemKeys.putIfAbsent(id, () => GlobalKey());
+  GlobalKey _sectionKey(int index) =>
+      _sectionKeys.putIfAbsent(index, GlobalKey.new);
+  GlobalKey _itemKey(int section, int item) =>
+      _itemKeys.putIfAbsent((section, item), GlobalKey.new);
 
-  /// Места службы — из того перечня, что прислал сервер.
-  ///
-  /// Здесь был свой список из двадцати мест, разобранный по отдельным полям
-  /// ответа (`data.vigil`, `data.kathisma1` и так далее). Вторая версия API
-  /// таких полей не отдаёт вовсе — она присылает `readings`, перечень разделов
-  /// с их же подписями, — и калькулятор показывал пустую страницу на любой
-  /// день. Главная и страница дня переехали на `readings` ещё при переводе на
-  /// v2, а это место тогда пропустили: поля были на месте, пока сервер их
-  /// присылал, и поломка вышла наружу только с выкладкой.
-  ///
-  /// Подписи теперь тоже сервера: держать свои — значит однажды подписать
-  /// раздел не так, как он называется на сайте.
-  List<_Section> _sections(CalendarDay data) => data.readings
-      .map((section) => _Section(section.title, section.items))
-      .where((section) => section.items.isNotEmpty)
-      .toList();
+  List<_Section> _sections(CalendarDay data) => [
+    for (final (index, section) in data.readings.indexed)
+      _Section(
+        index,
+        section.title,
+        section.items.where((item) => item.isVisible).toList(),
+      ),
+  ].where((section) => section.items.isNotEmpty).toList();
 
-  /// Ключ якоря включает место службы: один и тот же текст может стоять сразу
-  /// в нескольких местах дня, а два одинаковых GlobalKey в дереве — это
-  /// исключение и пустой экран, а не просто неудобство (то же в days_page).
-  String _itemAnchor(CalendarDayPartItem item, String sectionTitle) =>
-      "$sectionTitle::${item.id ?? item.name}";
+  List<TocEntry> _toc(List<_Section> sections) => [
+    for (final section in sections)
+      TocEntry(
+        title: section.title,
+        anchorKey: _sectionKey(section.index),
+        children: [
+          for (final (index, item) in section.items.indexed)
+            TocEntry(
+              title: item.title,
+              anchorKey: _itemKey(section.index, index),
+            ),
+        ],
+      ),
+  ];
 
-  List<TocEntry> _toc(List<_Section> sections) {
-    return sections.map((s) => TocEntry(
-      title: s.title,
-      anchorKey: _sectionKey(s.title),
-      children: s.items.map((item) => TocEntry(
-        title: item.name,
-        anchorKey: _itemKey(_itemAnchor(item, s.title)),
-      )).toList(),
-    )).toList();
-  }
-
-  Widget renderItem(BuildContext context, _Section section) {
-    final list = section.items;
-    var titleStyle = const TextStyle(
+  Widget renderItem(
+    BuildContext context,
+    _Section section,
+    Map<String, List<Pericope>> memoryReadings,
+  ) {
+    const titleStyle = TextStyle(
       fontWeight: FontWeight.bold,
       color: Colors.red,
     );
-    final fontSize = readingFontSize(context);
     return Column(
-      key: _sectionKey(section.title),
+      key: _sectionKey(section.index),
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(section.title, style: titleStyle),
-        ...list.map((item) => Column(
-          key: _itemKey(_itemAnchor(item, section.title)),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(item.name, style: titleStyle),
-            if (item.verses != null && item.verses!.isNotEmpty)
-              SelectionMenu.wordsOnly(
-                child: VerseListView(
-                  verses: item.verses!,
-                  fontSize: fontSize,
-                  fontFamily: "Monomakh",
-                  script: TextScript.church,
-                ),
-              )
-            else if (item.isPericope)
-              const ReadingText(
-                "Текст для этого языка Библии ещё не размечен.",
-                italic: true,
-              )
-            else
-              // Прежде калькулятор не брал ни цвета, ни выключки, ни интервала.
-              ReadingText(item.content),
-            if (item.isPericope && item.bookSlug != null && item.ranges.isNotEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 0)),
-                  onPressed: () => Navigator.pushNamed(
-                    context,
-                    "/bible",
-                    arguments: bibleRouteArgument(
-                      item.bookSlug!,
-                      chapter: item.ranges.first.chapterFrom,
-                      ranges: item.ranges,
-                    ),
-                  ),
-                  child: const Text("Читать целиком →"),
-                ),
+        for (final (index, item) in section.items.indexed)
+          Column(
+            key: _itemKey(section.index, index),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(item.title, style: titleStyle),
+              DayReadingInfo(
+                details: item.details,
+                memoryReadings: memoryReadings,
+                title: item.title,
+                description: item.description,
+                cite: item.cite,
+                content: item.content,
               ),
-          ],
-        )),
+              DayReadingBody(
+                details: item.details,
+                pericope: item.pericope,
+                textId: item.id,
+                content: item.content,
+              ),
+            ],
+          ),
       ],
     );
   }
@@ -164,12 +139,9 @@ class _CalculatorPageState extends State<CalculatorPage>
           ),
           IconButton(
             tooltip: "Выбрать дату",
-            icon: Icon(
-              Icons.calendar_today,
-              color: Colors.white,
-            ),
+            icon: Icon(Icons.calendar_today, color: Colors.white),
             onPressed: pickDay,
-          )
+          ),
         ],
       ),
       body: Container(
@@ -183,6 +155,7 @@ class _CalculatorPageState extends State<CalculatorPage>
           onRefresh: _refresh,
           builder: (context, data) {
             final sections = _sections(data);
+            final memoryReadings = data.memoryReadings;
             return SingleChildScrollView(
               child: Padding(
                 padding: const EdgeInsets.all(8.0),
@@ -193,7 +166,14 @@ class _CalculatorPageState extends State<CalculatorPage>
                     // секунд, и чтения ждать её не должны.
                     TrapezaLine(date: selectedDay),
                     DayMemoriesView(memories: data.memories),
-                    ...sections.map((section) => renderItem(context, section)),
+                    TextButton(
+                      onPressed: () => Navigator.pushNamed(context, '/ordo'),
+                      child: const Text('Служба дня →'),
+                    ),
+                    DayOfflineButton(date: SelectedDay.keyOf(selectedDay), onSaved: reloadSelectedDay),
+                    ...sections.map(
+                      (section) => renderItem(context, section, memoryReadings),
+                    ),
                   ],
                 ),
               ),

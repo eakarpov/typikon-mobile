@@ -57,19 +57,23 @@ Future<List<Piece>> pieces(WidgetTester tester, String text) async {
   final store = Store<AppState>(appReducer, initialState: AppState.init());
   final spans = <InlineSpan>[];
 
-  await tester.pumpWidget(StoreProvider<AppState>(
-    store: store,
-    child: MaterialApp(
-      home: Scaffold(
-        body: Builder(builder: (context) {
-          spans
-            ..clear()
-            ..addAll(buildPlaces(text, 16.0, context, "Roboto"));
-          return RichText(text: TextSpan(children: spans));
-        }),
+  await tester.pumpWidget(
+    StoreProvider<AppState>(
+      store: store,
+      child: MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              spans
+                ..clear()
+                ..addAll(buildPlaces(text, 16.0, context, "Roboto"));
+              return RichText(text: TextSpan(children: spans));
+            },
+          ),
+        ),
       ),
     ),
-  ));
+  );
   await tester.pump();
 
   expect(tester.takeException(), isNull);
@@ -80,18 +84,20 @@ Future<List<Piece>> pieces(WidgetTester tester, String text) async {
 Future<List<Piece>> kinovar(WidgetTester tester, String text) async {
   final store = Store<AppState>(appReducer, initialState: AppState.init());
 
-  await tester.pumpWidget(StoreProvider<AppState>(
-    store: store,
-    child: MaterialApp(
-      home: Scaffold(
-        body: FusionTextWidgets(
-          text: text,
-          footnotes: const [],
-          fontFamily: "Roboto",
+  await tester.pumpWidget(
+    StoreProvider<AppState>(
+      store: store,
+      child: MaterialApp(
+        home: Scaffold(
+          body: FusionTextWidgets(
+            text: text,
+            footnotes: const [],
+            fontFamily: "Roboto",
+          ),
         ),
       ),
     ),
-  ));
+  );
   await tester.pump();
 
   expect(tester.takeException(), isNull);
@@ -101,7 +107,9 @@ Future<List<Piece>> kinovar(WidgetTester tester, String text) async {
 
 void main() {
   group("места", () {
-    testWidgets("два места в одном абзаце остаются двумя ссылками", (tester) async {
+    testWidgets("два места в одном абзаце остаются двумя ссылками", (
+      tester,
+    ) async {
       // Та самая поломка: жадное выражение сливало пару меток в одну ссылку с
       // подписью «Афины} и {pl», а второе место пропадало вместе с союзом.
       final parsed = await pieces(
@@ -114,7 +122,9 @@ void main() {
       expect(_plain(parsed), "Был в Афинах и в Риме проповедал");
     });
 
-    testWidgets("метка без подписи показывает свой ключ, а не роняет абзац", (tester) async {
+    testWidgets("метка без подписи показывает свой ключ, а не роняет абзац", (
+      tester,
+    ) async {
       // Прежде здесь был RangeError: подписи нет, а её брали по индексу.
       final parsed = await pieces(tester, "у {pl|ierusalim} ныне");
 
@@ -125,13 +135,21 @@ void main() {
     testWidgets("метка в начале и в конце абзаца", (tester) async {
       final parsed = await pieces(tester, "{pl|a1|Афины} и {pl|b2|Рим}");
 
-      expect(parsed.where((p) => p.tappable).map((p) => p.text), ["Афины", "Рим"]);
+      expect(parsed.where((p) => p.tappable).map((p) => p.text), [
+        "Афины",
+        "Рим",
+      ]);
       expect(_plain(parsed), "Афины и Рим");
-      expect(parsed.any((p) => p.text.trim().isEmpty && !p.tappable), isFalse,
-          reason: "пустых кусков между метками быть не должно");
+      expect(
+        parsed.any((p) => p.text.trim().isEmpty && !p.tappable),
+        isFalse,
+        reason: "пустых кусков между метками быть не должно",
+      );
     });
 
-    testWidgets("закрывающая скобка дальше по строке метку не удлиняет", (tester) async {
+    testWidgets("закрывающая скобка дальше по строке метку не удлиняет", (
+      tester,
+    ) async {
       final parsed = await pieces(tester, "{pl|a1|Афины} (как сказано выше}");
 
       expect(parsed.singleWhere((p) => p.tappable).text, "Афины");
@@ -148,8 +166,10 @@ void main() {
         "{st|7307|Гавриил} явился в {pl|a1|Назарете}",
       );
 
-      expect(parsed.where((p) => p.tappable).map((p) => p.text),
-          ["Гавриил", "Назарете"]);
+      expect(parsed.where((p) => p.tappable).map((p) => p.text), [
+        "Гавриил",
+        "Назарете",
+      ]);
       expect(_plain(parsed), "Гавриил явился в Назарете");
     });
   });
@@ -164,27 +184,35 @@ void main() {
   });
 
   group("киноварь", () {
-    testWidgets("две метки в абзаце — две красные строки, текст между ними цел",
-        (tester) async {
-      // Образец из корпуса: служба Косме, 8 марта. Жадное выражение делало из
-      // двух указаний одно, а строку между ними стирало.
-      final parsed = await kinovar(
-        tester,
-        "{k|Стихиры Богородицы:} Ныне наста {k|Аще аллилуиа:}",
-      );
+    testWidgets(
+      "две метки в абзаце — две красные строки, текст между ними цел",
+      (tester) async {
+        // Образец из корпуса: служба Косме, 8 марта. Жадное выражение делало из
+        // двух указаний одно, а строку между ними стирало.
+        final parsed = await kinovar(
+          tester,
+          "{k|Стихиры Богородицы:} Ныне наста {k|Аще аллилуиа:}",
+        );
 
-      final red = parsed.where((p) => p.color == Colors.red).map((p) => p.text);
-      expect(red, ["Стихиры Богородицы:", "Аще аллилуиа:"]);
-      expect(_plain(parsed), "Стихиры Богородицы: Ныне наста Аще аллилуиа:");
-    });
+        final red = parsed
+            .where((p) => p.color == const Color(0xFFB71C1C))
+            .map((p) => p.text);
+        expect(red, ["Стихиры Богородицы:", "Аще аллилуиа:"]);
+        expect(_plain(parsed), "Стихиры Богородицы: Ныне наста Аще аллилуиа:");
+      },
+    );
 
-    testWidgets("незакрытая метка показывается собой, а не глотает абзац",
-        (tester) async {
+    testWidgets("незакрытая метка показывается собой, а не глотает абзац", (
+      tester,
+    ) async {
       // Таких в корпусе три. Прежде вторая метка закрывала первую, и всё
       // между ними уходило в киноварь вместе с самой разметкой.
-      final parsed = await kinovar(tester, "{k|Стих: Внегда воззвати\n\nВо вторник");
+      final parsed = await kinovar(
+        tester,
+        "{k|Стих: Внегда воззвати\n\nВо вторник",
+      );
 
-      expect(parsed.any((p) => p.color == Colors.red), isFalse);
+      expect(parsed.any((p) => p.color == const Color(0xFFB71C1C)), isFalse);
       expect(_plain(parsed), "{k|Стих: Внегда воззвати\n\nВо вторник");
     });
   });

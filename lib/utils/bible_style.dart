@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 import '../dto/bible.dart';
 
 /// Каким шрифтом рисовать издание.
@@ -13,8 +14,10 @@ const String _civilFont = "OldStandard";
 
 const Set<String> _churchScripts = {"cu", "ro_cyr"};
 
-String bibleFontFamily(String language) =>
-    _churchScripts.contains(language) ? _churchFont : _civilFont;
+String bibleFontFamily(String language) => readingFonts.resolve(
+  _churchScripts.contains(language) ? _churchFont : _civilFont,
+  language: language,
+);
 
 /// Отсутствие знака во встроенных шрифтах не запрещает чтение: Flutter
 /// ищет его в системных запасных шрифтах Android/iOS. Покрытие конкретного

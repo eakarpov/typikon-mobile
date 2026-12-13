@@ -1,3 +1,4 @@
+import 'priest_notifications.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -128,7 +129,7 @@ Future<String> deviceTimeZone() async {
 /// экране. Поэтому при каждом запуске с выбранным сервером ключ отдаётся
 /// заново, а заодно и часовой пояс — человек мог переехать.
 Future<void> refreshPushRegistration({required bool wanted}) async {
-  if (!wanted && !await readingPlanPushWanted()) return;
+  if (!wanted && !await readingPlanPushWanted() && !await priestPushWanted()) return;
 
   try {
     await enablePush();
@@ -143,7 +144,7 @@ Future<void> refreshPushRegistration({required bool wanted}) async {
 /// запуска пуши уходили бы в пустоту.
 void watchPushToken({required bool Function() wanted}) {
   FirebaseMessaging.instance.onTokenRefresh.listen((token) async {
-    if (!wanted() && !await readingPlanPushWanted()) return;
+    if (!wanted() && !await readingPlanPushWanted() && !await priestPushWanted()) return;
     _token = token;
     await pomyannik.registerDevice(
       token,

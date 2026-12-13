@@ -1,6 +1,5 @@
+import '../components/day_reading.dart';
 import 'package:flutter/material.dart';
-
-import 'package:typikon/utils/reading_style.dart';
 
 import 'package:typikon/components/async_view.dart';
 import 'package:flutter_redux/flutter_redux.dart';
@@ -8,17 +7,13 @@ import 'package:flutter_redux/flutter_redux.dart';
 import 'package:typikon/apiMapper/days.dart';
 import 'package:typikon/dto/day.dart';
 import 'package:typikon/store/models/models.dart';
-import 'package:typikon/utils/bible_route.dart';
-import 'package:typikon/utils/text.dart';
 import 'package:typikon/components/table_of_contents.dart';
-import 'package:typikon/components/verse_list.dart';
-import 'package:typikon/components/selection_menu.dart';
-import 'package:typikon/utils/script_convert.dart';
 
 class DaysPage extends StatefulWidget {
   final String id;
+  final Future<DayTexts> Function(String) loadDay;
 
-  const DaysPage(context, {super.key, required this.id});
+  const DaysPage(context, {super.key, required this.id, this.loadDay = getDay});
 
   @override
   State<DaysPage> createState() => _DaysPageState();
@@ -31,8 +26,10 @@ class _Section {
   /// текста и без зачала, и рисовать их пустым заголовком незачем.
   final List<DayTextsPart> items;
 
-  _Section(this.title, List<DayTextsPart> parts)
-      : items = parts.where((item) => item.isPericope || item.text != null).toList();
+  final int index;
+
+  _Section(this.index, this.title, List<DayTextsPart> parts)
+    : items = parts.where((item) => item.isVisible).toList();
 
   bool get isEmpty => items.isEmpty;
 }
@@ -40,13 +37,13 @@ class _Section {
 class _DaysPageState extends State<DaysPage> {
   late Future<DayTexts> day;
 
-  final Map<String, GlobalKey> _sectionKeys = {};
-  final Map<String, GlobalKey> _itemKeys = {};
+  final Map<int, GlobalKey> _sectionKeys = {};
+  final Map<(int, int), GlobalKey> _itemKeys = {};
 
   @override
   void initState() {
     super.initState();
-    day = getDay(widget.id);
+    day = widget.loadDay(widget.id);
   }
 
   /// Повторная попытка после отказа. Прежде на её месте стоял текст
@@ -58,158 +55,79 @@ class _DaysPageState extends State<DaysPage> {
 
   void _retry() {
     setState(() {
-      day = getDay(widget.id);
+      day = widget.loadDay(widget.id);
     });
   }
 
-  GlobalKey _sectionKey(String title) => _sectionKeys.putIfAbsent(title, () => GlobalKey());
-  GlobalKey _itemKey(String id) => _itemKeys.putIfAbsent(id, () => GlobalKey());
+  GlobalKey _sectionKey(int index) =>
+      _sectionKeys.putIfAbsent(index, GlobalKey.new);
+  GlobalKey _itemKey(int section, int item) =>
+      _itemKeys.putIfAbsent((section, item), GlobalKey.new);
 
-  /// Места службы приходят с сервера — и порядком, и подписями.
-  ///
-  /// Прежде этот список был зашит здесь: двадцать мест с русскими подписями,
-  /// а вторым таким же списком жил сервер. Два списка, писанные руками и не
-  /// знающие друг о друге, разошлись — у сервера недоставало двух мест, и
-  /// Великий пяток показывал семь чтений из девяти. Держать вторую копию, чтобы
-  /// однажды снова разойтись, незачем: список там, где данные.
-  List<_Section> _sections(DayTexts data) =>
-      data.readings.map((r) => _Section(r.title, r.items)).where((s) => !s.isEmpty).toList();
+  List<_Section> _sections(DayTexts data) => [
+    for (final (index, section) in data.readings.indexed)
+      _Section(index, section.title, section.items),
+  ].where((section) => !section.isEmpty).toList();
 
-  /// Как называется пункт: у зачала своего имени нет, есть ссылка ("Мк. 13").
   String _itemTitle(DayTextsPart item) =>
-      item.pericope?.label.isNotEmpty == true
+      item.details.continuous?.title ??
+      (item.pericope?.label.isNotEmpty == true
           ? item.pericope!.label
-          : (item.description.isNotEmpty ? item.description : (item.text?.name ?? "Без названия"));
+          : (item.text?.name.isNotEmpty == true
+                ? item.text!.name
+                : (item.description.isNotEmpty ? item.description : 'Чтение')));
 
-  /// Ключ якоря включает место службы: один и тот же текст (или зачало) может
-  /// стоять сразу в нескольких местах дня, а два одинаковых GlobalKey в дереве
-  /// — это исключение, а не просто неудобство.
-  String _itemAnchor(DayTextsPart item, String sectionTitle) =>
-      "$sectionTitle::${item.text?.id ?? item.pericope?.id ?? _itemTitle(item)}";
-
-  List<TocEntry> _toc(List<_Section> sections) {
-    return sections.map((s) => TocEntry(
-      title: s.title,
-      anchorKey: _sectionKey(s.title),
-      children: s.items.map((item) => TocEntry(
-        title: _itemTitle(item),
-        anchorKey: _itemKey(_itemAnchor(item, s.title)),
-      )).toList(),
-    )).toList();
-  }
-
-  String getContent (DayTextsPart item) {
-    return statiaContent(item.text!.content, item.statia);
-  }
-
-  void _openTextSheet(BuildContext context, DayText text) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (BuildContext context) {
-        return Container(
-          height: 125,
-          child: Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                GestureDetector(
-                  onTap: () {
-                    Navigator.pushNamed(context, "/reading", arguments: text.id);
-                  },
-                  child: Text("Перейти к тексту",
-                    style: TextStyle(
-                      fontFamily: "OldStandard",
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                ),
-                Container(
-                  height: 15,
-                ),
-                GestureDetector(
-                  onTap: () {
-                    if (text.book?.id != null)  {
-                      Navigator.pushNamed(context, "/library", arguments: text.book!.id);
-                    }
-                  },
-                  child: Text("Перейти к книге",
-                    style: TextStyle(
-                      fontFamily: "OldStandard",
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                ),
-              ],
+  List<TocEntry> _toc(List<_Section> sections) => [
+    for (final section in sections)
+      TocEntry(
+        title: section.title,
+        anchorKey: _sectionKey(section.index),
+        children: [
+          for (final (index, item) in section.items.indexed)
+            TocEntry(
+              title: _itemTitle(item),
+              anchorKey: _itemKey(section.index, index),
             ),
-          ),
-        );
-      },
-    );
-  }
+        ],
+      ),
+  ];
 
-  Widget renderItem(BuildContext context, _Section section) {
-    const titleStyle = const TextStyle(
+  Widget renderItem(
+    BuildContext context,
+    _Section section,
+    Map<String, List<Pericope>> memoryReadings,
+  ) {
+    const titleStyle = TextStyle(
       fontWeight: FontWeight.bold,
-      color:  Colors.red,
+      color: Colors.red,
     );
-    final fontSize = readingFontSize(context);
     return Column(
-      key: _sectionKey(section.title),
+      key: _sectionKey(section.index),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(section.title, style: titleStyle),
-        ...section.items.map((item) => Column(
-          key: _itemKey(_itemAnchor(item, section.title)),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            GestureDetector(
-              onTap: item.text == null ? null : () => _openTextSheet(context, item.text!),
-              child: Text(_itemTitle(item), style: titleStyle),
-            ),
-            if (item.isPericope) ...[
-              if (item.pericope!.verses.isNotEmpty)
-                SelectionMenu.wordsOnly(
-                  child: VerseListView(
-                    verses: item.pericope!.verses,
-                    fontSize: fontSize,
-                    fontFamily: "Monomakh",
-                    script: TextScript.church,
-                  ),
-                )
-              else
-                const ReadingText(
-                  "Текст для этого языка Библии ещё не размечен.",
-                  italic: true,
-                ),
-              // Кнопка показывается только когда есть куда вести: без книги
-              // или без границ она уводила бы в ошибку, а дневные ответы лежат
-              // в кэше сутками — то есть поломка пережила бы выпуск.
-              if (item.pericope!.bookSlug != null && item.pericope!.ranges.isNotEmpty) Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 0)),
-                  onPressed: () => Navigator.pushNamed(
-                    context,
-                    "/bible",
-                    arguments: bibleRouteArgument(
-                      item.pericope!.bookSlug!,
-                      chapter: item.pericope!.ranges.first.chapterFrom,
-                      ranges: item.pericope!.ranges,
-                    ),
-                  ),
-                  child: const Text("Читать целиком →"),
-                ),
+        for (final (index, item) in section.items.indexed)
+          Column(
+            key: _itemKey(section.index, index),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_itemTitle(item), style: titleStyle),
+              DayReadingInfo(
+                details: item.details,
+                memoryReadings: memoryReadings,
+                title: _itemTitle(item),
+                description: item.description,
+                cite: item.cite,
+                content: item.text?.content ?? '',
               ),
-            ] else if (item.text != null)
-              // Выключку и интервал берёт из настроек, а не прибивает к
-              // `justify`, как было здесь.
-              ReadingText(
-                getContent(item),
-                churchSlavonic: item.text!.csSource,
+              DayReadingBody(
+                details: item.details,
+                pericope: item.pericope,
+                textId: item.text?.id,
+                content: item.text?.content ?? '',
               ),
-          ],
-        )),
+            ],
+          ),
       ],
     );
   }
@@ -221,13 +139,16 @@ class _DaysPageState extends State<DaysPage> {
     return Scaffold(
       appBar: AppBar(
         title: FutureBuilder<DayTexts>(
-            future: day,
-            builder: (context, future) {
-              if (future.hasData) {
-                return Text("Чтение на день: ${future.data!.name}", style: TextStyle(fontFamily: "OldStandard"));
-              }
-              return Text("");
-            },
+          future: day,
+          builder: (context, future) {
+            if (future.hasData) {
+              return Text(
+                "Чтение на день: ${future.data!.name}",
+                style: TextStyle(fontFamily: "OldStandard"),
+              );
+            }
+            return Text("");
+          },
         ),
         actions: <Widget>[
           FutureBuilder<DayTexts>(
@@ -246,7 +167,11 @@ class _DaysPageState extends State<DaysPage> {
         ],
       ),
       body: Container(
-        color: StoreProvider.of<AppState>(context).state.settings.backgroundColor ?? Theme.of(context).scaffoldBackgroundColor,
+        color:
+            StoreProvider.of<AppState>(
+              context,
+            ).state.settings.backgroundColor ??
+            Theme.of(context).scaffoldBackgroundColor,
         child: AsyncView<DayTexts>(
           future: day,
           message: "Не удалось загрузить чтения дня.",
@@ -256,9 +181,16 @@ class _DaysPageState extends State<DaysPage> {
           emptyMessage: "На этот день чтений нет.",
           builder: (context, data) {
             final sections = _sections(data);
+            final memoryReadings = data.memoryReadings;
             List<Widget> children = sections
-                .map((section) => renderItem(context, section))
-                .expand((element) => [element, Image.asset("assets/images/divider.png") ]).toList();
+                .map((section) => renderItem(context, section, memoryReadings))
+                .expand(
+                  (element) => [
+                    element,
+                    Image.asset("assets/images/divider.png"),
+                  ],
+                )
+                .toList();
             if (children.isNotEmpty) {
               children.removeLast();
             }
@@ -267,9 +199,7 @@ class _DaysPageState extends State<DaysPage> {
             return SingleChildScrollView(
               child: Padding(
                 padding: const EdgeInsets.all(8.0),
-                child: Column(
-                  children: children,
-                ),
+                child: Column(children: children),
               ),
             );
           },

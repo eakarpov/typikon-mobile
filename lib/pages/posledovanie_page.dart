@@ -272,10 +272,13 @@ class PosledovanieRowView extends StatelessWidget {
     super.key,
     required this.row,
     this.showLabel = true,
+    this.churchSlavonic = true,
+    this.readingNotes = false,
   });
 
   final PosledovanieRow row;
   final bool showLabel;
+  final bool churchSlavonic, readingNotes;
 
   @override
   Widget build(BuildContext context) {
@@ -283,7 +286,7 @@ class PosledovanieRowView extends StatelessWidget {
       context,
     ).state.settings.fontSize.toDouble();
     final small = Theme.of(context).textTheme.bodySmall;
-    final primary = Theme.of(context).colorScheme.primary;
+    final rubric = readingRubricColor(context);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12.0),
@@ -299,33 +302,50 @@ class PosledovanieRowView extends StatelessWidget {
                   fontFamily: "OldStandard",
                   fontWeight: FontWeight.bold,
                   fontSize: fontSize + 1.0,
-                  color: primary,
+                  color: rubric,
                 ),
               ),
             ),
           if ((row.lead ?? "").isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 2.0),
-              child: Text("${row.lead}:", style: small),
+              child: Text(
+                "${row.lead}:",
+                style: small?.copyWith(color: rubric),
+              ),
             ),
-          if (row.text.isNotEmpty) ReadingText(row.text, churchSlavonic: true),
+          if (row.text.isNotEmpty)
+            ReadingText(row.text, churchSlavonic: churchSlavonic),
           if (row.repeatCount != null && row.repeatCount! > 1)
             Text(
               "по ${row.repeatCount}",
-              style: small?.copyWith(fontStyle: FontStyle.italic),
+              style: small?.copyWith(
+                fontStyle: FontStyle.italic,
+                color: rubric,
+              ),
             ),
           if (row.poklon)
             Padding(
               padding: const EdgeInsets.only(top: 2.0),
-              child: Text("(поклон)", style: small?.copyWith(color: primary)),
+              child: Text("(поклон)", style: small?.copyWith(color: rubric)),
             ),
           if ((row.note ?? "").isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 2.0),
-              child: Text(
-                row.note!,
-                style: small?.copyWith(fontStyle: FontStyle.italic),
-              ),
+              child: readingNotes
+                  ? ReadingText(
+                      row.note!,
+                      churchSlavonic: churchSlavonic,
+                      italic: true,
+                      rubric: true,
+                    )
+                  : Text(
+                      row.note!,
+                      style: small?.copyWith(
+                        fontStyle: FontStyle.italic,
+                        color: rubric,
+                      ),
+                    ),
             ),
         ],
       ),

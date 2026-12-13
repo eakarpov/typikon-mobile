@@ -87,7 +87,7 @@ class OrdoService {
       key: json['key'] as String?,
       ordoId: json['ordo'] as String?,
       civil: json['civil'] as String?,
-      partLabel: json['part_label'] as String?,
+      partLabel: (json['part_label'] ?? json['partLabel']) as String?,
     );
   }
 }

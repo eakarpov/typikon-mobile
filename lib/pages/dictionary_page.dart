@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 
 import 'package:flutter/material.dart';
 
@@ -26,7 +27,7 @@ class _DictionaryPageState extends State<DictionaryPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Словарь", style: TextStyle(fontFamily: "OldStandard")),
+        title: Text("Словарь", style: TextStyle(fontFamily: "OldStandard")),
       ),
       body: Column(
         children: [
@@ -41,25 +42,38 @@ class _DictionaryPageState extends State<DictionaryPage> {
           ),
           Expanded(
             child: _query.isEmpty
-                ? searchHint("Поиск идёт по началу слова. "
-                    "Гражданкой тоже находит: «земл» найдёт «земледѣ́ланіе».")
+                ? searchHint(
+                    "Поиск идёт по началу слова. "
+                    "Гражданкой тоже находит: «земл» найдёт «земледѣ́ланіе».",
+                  )
                 : PagedList<LexemeSummary>(
                     resetToken: _query,
                     load: (offset) => getLexemes(_query, offset: offset),
                     emptyMessage: "Такого слова в словаре нет.",
                     errorMessage: "Не удалось выполнить поиск по словарю.",
                     itemBuilder: (context, item) => ListTile(
-                      title: Text(item.name,
-                          style: const TextStyle(fontFamily: "Monomakh", fontSize: 18.0)),
-                      subtitle: Text([
-                        partOfSpeechLabel(item.pos),
-                        // В строке списка помета одна и кодом: место узкое, а
-                        // разбор целиком показывается в самой статье.
-                        if (item.properties.isNotEmpty) item.properties,
-                      ].where((part) => part.isNotEmpty).join(" · ")),
+                      title: Text(
+                        item.name,
+                        style: TextStyle(
+                          fontFamily: churchReadingFont(context),
+                          fontFamilyFallback: readingFontFallbacks,
+                          fontSize: 18.0,
+                        ),
+                      ),
+                      subtitle: Text(
+                        [
+                          partOfSpeechLabel(item.pos),
+                          // В строке списка помета одна и кодом: место узкое, а
+                          // разбор целиком показывается в самой статье.
+                          if (item.properties.isNotEmpty) item.properties,
+                        ].where((part) => part.isNotEmpty).join(" · "),
+                      ),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () =>
-                          Navigator.pushNamed(context, "/dictionary", arguments: item.id),
+                      onTap: () => Navigator.pushNamed(
+                        context,
+                        "/dictionary",
+                        arguments: item.id,
+                      ),
                     ),
                   ),
           ),
@@ -94,8 +108,9 @@ class _LexemePageState extends State<LexemePage> {
 
   @override
   Widget build(BuildContext context) {
-    final fontSize =
-        StoreProvider.of<AppState>(context).state.settings.fontSize.toDouble();
+    final fontSize = StoreProvider.of<AppState>(
+      context,
+    ).state.settings.fontSize.toDouble();
 
     return Scaffold(
       appBar: AppBar(
@@ -103,7 +118,10 @@ class _LexemePageState extends State<LexemePage> {
           future: lexeme,
           builder: (context, future) => Text(
             future.hasData ? future.data!.name : "Словарь",
-            style: const TextStyle(fontFamily: "Monomakh"),
+            style: TextStyle(
+              fontFamily: churchReadingFont(context),
+              fontFamilyFallback: readingFontFallbacks,
+            ),
           ),
         ),
       ),
@@ -119,7 +137,7 @@ class _LexemePageState extends State<LexemePage> {
             );
           }
           if (!future.hasData) {
-            return const Center(child: CircularProgressIndicator());
+            return Center(child: CircularProgressIndicator());
           }
           return _body(context, future.data!, fontSize);
         },
@@ -132,9 +150,10 @@ class _LexemePageState extends State<LexemePage> {
       padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 32.0),
       children: [
         Text(
-          [partOfSpeechLabel(data.pos), ...propertyLabels(data.pos, data.properties)]
-              .where((part) => part.isNotEmpty)
-              .join(" · "),
+          [
+            partOfSpeechLabel(data.pos),
+            ...propertyLabels(data.pos, data.properties),
+          ].where((part) => part.isNotEmpty).join(" · "),
           style: Theme.of(context).textTheme.bodySmall,
         ),
         if (!data.known)
@@ -161,7 +180,9 @@ class _LexemePageState extends State<LexemePage> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        ...data.paradigms.map((paradigm) => _paradigm(context, paradigm, fontSize)),
+        ...data.paradigms.map(
+          (paradigm) => _paradigm(context, paradigm, fontSize),
+        ),
         if (data.extra.isNotEmpty) ...[
           _heading(context, "Прочие формы"),
           ...data.extra.map((form) => _form(context, form, fontSize)),
@@ -170,7 +191,11 @@ class _LexemePageState extends State<LexemePage> {
     );
   }
 
-  Widget _paradigm(BuildContext context, LexemeParadigm paradigm, double fontSize) {
+  Widget _paradigm(
+    BuildContext context,
+    LexemeParadigm paradigm,
+    double fontSize,
+  ) {
     final rows = paradigm.slots.where((slot) => slot.forms.isNotEmpty).toList();
     if (rows.isEmpty) return const SizedBox.shrink();
 
@@ -178,49 +203,55 @@ class _LexemePageState extends State<LexemePage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _heading(context, paradigmTitle(paradigm)),
-        ...rows.map((slot) => Padding(
-              padding: const EdgeInsets.only(bottom: 6.0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 120.0,
-                    child: Text(
-                      slotLabel(slot.slot),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+        ...rows.map(
+          (slot) => Padding(
+            padding: const EdgeInsets.only(bottom: 6.0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 120.0,
+                  child: Text(
+                    slotLabel(slot.slot),
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  Expanded(
-                    child: Wrap(
-                      spacing: 12.0,
-                      children: slot.forms
-                          .map((form) => _form(context, form, fontSize))
-                          .toList(),
-                    ),
+                ),
+                Expanded(
+                  child: Wrap(
+                    spacing: 12.0,
+                    children: slot.forms
+                        .map((form) => _form(context, form, fontSize))
+                        .toList(),
                   ),
-                ],
-              ),
-            )),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
 
   Widget _form(BuildContext context, LexemeForm form, double fontSize) => Text(
-        // Точка у выписанной формы, а не у порождённой: пометить надо то, что
-        // засвидетельствовано, а не то, что выведено.
-        form.stored ? "${form.value} ·" : form.value,
-        style: TextStyle(fontFamily: "Monomakh", fontSize: fontSize),
-      );
+    // Точка у выписанной формы, а не у порождённой: пометить надо то, что
+    // засвидетельствовано, а не то, что выведено.
+    form.stored ? "${form.value} ·" : form.value,
+    style: TextStyle(
+      fontFamily: churchReadingFont(context),
+      fontFamilyFallback: readingFontFallbacks,
+      fontSize: fontSize,
+    ),
+  );
 
   Widget _heading(BuildContext context, String text) => Padding(
-        padding: const EdgeInsets.only(top: 16.0, bottom: 8.0),
-        child: Text(
-          text,
-          style: TextStyle(
-            fontFamily: "OldStandard",
-            fontWeight: FontWeight.bold,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(top: 16.0, bottom: 8.0),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontFamily: "OldStandard",
+        fontWeight: FontWeight.bold,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    ),
+  );
 }

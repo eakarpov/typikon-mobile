@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:redux/redux.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:typikon/domain/study.dart';
+import 'package:typikon/dto/full_book.dart';
 import 'package:typikon/pages/study_page.dart';
 import 'package:typikon/store/study.dart';
 import 'package:typikon/store/models/models.dart';
@@ -35,7 +37,7 @@ final fixture = {
 class Repo extends StudyRepository {
   final Map<String, dynamic> data;
   bool online = true;
-  Repo(this.data) : super(null, owner: () => null);
+  Repo(this.data, {String? userId}) : super(userId, owner: () => userId);
   @override
   Future<dynamic> cached(String key) async =>
       data[key] == null ? null : jsonDecode(jsonEncode(data[key]));
@@ -111,6 +113,7 @@ Future<void> pump(WidgetTester t, Repo repo, {bool openInitial = true}) async {
         home: StudyPage(
           repository: repo,
           initialTarget: openInitial ? target : null,
+          loadFullBooks: () async => const FullBookCatalog([]),
         ),
       ),
     ),
@@ -120,6 +123,98 @@ Future<void> pump(WidgetTester t, Repo repo, {bool openInitial = true}) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'catalogue filters collapse and liturgical books open the full reader',
+    (t) async {
+      final size = t.view;
+      size.physicalSize = const Size(320, 900);
+      size.devicePixelRatio = 1;
+      addTearDown(size.resetPhysicalSize);
+      addTearDown(size.resetDevicePixelRatio);
+      final registry = Completer<FullBookCatalog>();
+      final repo = Repo({
+        'catalog': {
+          'books': [
+            {
+              'id': 'placeholder',
+              'title': 'Карточка без текста',
+              'category': 'liturgical',
+              'available': 0,
+            },
+            {
+              'id': 'regular',
+              'title': 'Обычная книга',
+              'category': 'patristic',
+              'categoryLabel': 'Святоотеческая',
+              'available': 2,
+            },
+          ],
+        },
+      }, userId: 'reader')..online = false;
+      repo.data['routes'] = {'routes': []};
+      RouteSettings? opened;
+      await t.pumpWidget(
+        StoreProvider<AppState>(
+          store: Store<AppState>(appReducer, initialState: AppState.init()),
+          child: MaterialApp(
+            home: StudyPage(
+              repository: repo,
+              loadFullBooks: () => registry.future,
+            ),
+            onGenerateRoute: (settings) {
+              opened = settings;
+              return MaterialPageRoute<void>(builder: (_) => const Scaffold());
+            },
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(t.widget<TabBar>(find.byType(TabBar)).isScrollable, isTrue);
+      expect(find.text('Обычная книга'), findsOneWidget);
+      expect(find.text('Карточка без текста'), findsNothing);
+      expect(find.text('Синхронизировать'), findsNothing);
+      expect(find.text('Тематика'), findsNothing);
+      expect(find.byIcon(Icons.filter_alt_outlined), findsOneWidget);
+
+      registry.complete(
+        const FullBookCatalog([
+          FullBookEdition(
+            'chasoslov-grc',
+            'Греческий Часослов',
+            '',
+            language: 'grc',
+          ),
+        ]),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Греческий Часослов'), findsOneWidget);
+      expect(find.text('Текст пока не подготовлен'), findsNothing);
+
+      await t.tap(find.byTooltip('Показать фильтры каталога'));
+      await t.pumpAndSettle();
+      expect(find.text('Синхронизировать'), findsOneWidget);
+      expect(find.text('Тематика'), findsOneWidget);
+      expect(find.byIcon(Icons.filter_alt), findsOneWidget);
+      await t.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'Тематика'),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Богослужебная').last);
+      await t.pumpAndSettle();
+      expect(find.text('Обычная книга'), findsNothing);
+      await t.tap(find.byTooltip('Скрыть фильтры каталога'));
+      await t.pumpAndSettle();
+      expect(find.text('Синхронизировать'), findsNothing);
+      expect(find.text('Тематика'), findsNothing);
+
+      await t.tap(find.text('Открыть книгу'));
+      await t.pumpAndSettle();
+      expect(opened?.name, '/library');
+      expect((opened?.arguments as FullBookAddress).alias, 'chasoslov-grc');
+    },
+  );
+
   testWidgets(
     'book chapters keep their own order and resume after a cold offline start',
     (t) async {

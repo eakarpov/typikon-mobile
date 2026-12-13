@@ -7,6 +7,8 @@ import 'package:typikon/apiMapper/library.dart';
 import 'package:typikon/dto/book.dart';
 import 'package:typikon/components/dneslov/roundels.dart';
 import 'package:typikon/utils/text_type_labels.dart';
+import '../api/full_book.dart';
+import '../dto/full_book.dart';
 
 class BookPage extends StatefulWidget {
   final String id;
@@ -28,6 +30,7 @@ class BookPage extends StatefulWidget {
 
 class _BookPageState extends State<BookPage> {
   late Future<BookWithTexts> book;
+  late Future<FullBookEdition?> _fullBook;
 
   /// Отбор по типу текста. `null` — все; сервер таким отбором не занимается,
   /// сужаем уже загруженный список сами.
@@ -36,7 +39,23 @@ class _BookPageState extends State<BookPage> {
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  void _load() {
     book = widget.loadBook(widget.id);
+    _fullBook = _findFullBook(book);
+  }
+
+  Future<FullBookEdition?> _findFullBook(Future<BookWithTexts> pending) async {
+    try {
+      final alias = (await pending).alias;
+      if (alias == null || !FullBookAddress.isBookAlias(alias)) return null;
+      final catalog = await getFullBookCatalog();
+      return catalog.books.where((item) => item.alias == alias).firstOrNull;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Повторная попытка после отказа. Прежде на её месте стоял текст
@@ -47,9 +66,7 @@ class _BookPageState extends State<BookPage> {
   }
 
   void _retry() {
-    setState(() {
-      book = widget.loadBook(widget.id);
-    });
+    setState(_load);
   }
 
   /// Типы текстов книги по одному, в порядке первого появления. Пустой тип —
@@ -109,6 +126,30 @@ class _BookPageState extends State<BookPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          FutureBuilder<FullBookEdition?>(
+            future: _fullBook,
+            builder: (context, snapshot) {
+              final edition = snapshot.data;
+              if (snapshot.connectionState != ConnectionState.done ||
+                  edition == null) {
+                return const SizedBox.shrink();
+              }
+              return IconButton(
+                tooltip: 'Читать полную книгу',
+                icon: const Icon(Icons.menu_book),
+                onPressed: () => Navigator.pushNamed(
+                  context,
+                  '/library',
+                  arguments: FullBookAddress(
+                    edition.alias,
+                    title: edition.title,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
         title: FutureBuilder<BookWithTexts>(
           future: book,
           builder: (context, future) {

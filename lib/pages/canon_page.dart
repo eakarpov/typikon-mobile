@@ -56,8 +56,9 @@ class _CanonPageState extends State<CanonPage> {
 
   @override
   Widget build(BuildContext context) {
-    final fontSize =
-        StoreProvider.of<AppState>(context).state.settings.fontSize.toDouble();
+    final fontSize = StoreProvider.of<AppState>(
+      context,
+    ).state.settings.fontSize.toDouble();
 
     return Scaffold(
       appBar: AppBar(
@@ -84,10 +85,12 @@ class _CanonPageState extends State<CanonPage> {
                 onPressed: () => showTableOfContents(
                   context,
                   odes
-                      .map((ode) => TocEntry(
-                            title: "Песнь ${ode.ode}",
-                            anchorKey: _keyFor(ode.ode),
-                          ))
+                      .map(
+                        (ode) => TocEntry(
+                          title: "Песнь ${ode.ode}",
+                          anchorKey: _keyFor(ode.ode),
+                        ),
+                      )
                       .toList(),
                 ),
               );
@@ -95,15 +98,17 @@ class _CanonPageState extends State<CanonPage> {
           ),
         ],
       ),
-      body: PinchZoom(child: Container(
-        color: readingBackgroundColor(context),
-        child: AsyncView<CanonDetail>(
-          future: canon,
-          message: "Не удалось открыть канон.",
-          onRetry: () => setState(_load),
-          onRefresh: _refresh,
-          builder: (context, data) => _body(context, data, fontSize),
-        )),
+      body: PinchZoom(
+        child: Container(
+          color: readingBackgroundColor(context),
+          child: AsyncView<CanonDetail>(
+            future: canon,
+            message: "Не удалось открыть канон.",
+            onRetry: () => setState(_load),
+            onRefresh: _refresh,
+            builder: (context, data) => _body(context, data, fontSize),
+          ),
+        ),
       ),
     );
   }
@@ -134,58 +139,65 @@ class _CanonPageState extends State<CanonPage> {
     // контекста — оглавление по нему молча не прокручивало (см. days_page).
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 40.0),
-      child: SelectionMenu.wordsOnly(child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            canon.memory.isEmpty ? "Без метки памяти" : canon.memory,
-            style: TextStyle(fontFamily: "OldStandard", fontSize: fontSize + 2.0),
-          ),
-          if (address.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4.0),
-              child: Text(address, style: small),
-            ),
-          // Лицо и надписание — разные вещи, и стоят порознь. Сверху то, с чем
-          // надписание отождествлено; ниже — как эту же строку напечатала книга,
-          // потому что напечатанное и есть свидетельство, а отождествление —
-          // вывод из него, и он может быть неверен.
-          if (canon.authorLabel.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8.0),
-              child: Text("Творение: ${canon.authorLabel}", style: small),
-            ),
-          if ((canon.creator ?? "").isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 2.0),
-              child: Text(
-                "Надписание книги: ${canon.creator}",
-                style: small?.copyWith(fontFamily: "OldStandard"),
+      child: SelectionMenu.wordsOnly(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              canon.memory.isEmpty ? "Без метки памяти" : canon.memory,
+              style: TextStyle(
+                fontFamily: "OldStandard",
+                fontSize: fontSize + 2.0,
               ),
             ),
-          if ((canon.acrostic ?? "").isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 2.0),
-              child: Text(
-                "Краегранесие: ${canon.acrostic}",
-                style: small?.copyWith(fontFamily: "OldStandard"),
+            if (address.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4.0),
+                child: Text(address, style: small),
+              ),
+            // Лицо и надписание — разные вещи, и стоят порознь. Сверху то, с чем
+            // надписание отождествлено; ниже — как эту же строку напечатала книга,
+            // потому что напечатанное и есть свидетельство, а отождествление —
+            // вывод из него, и он может быть неверен.
+            if (canon.authorLabel.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8.0),
+                child: Text("Творение: ${canon.authorLabel}", style: small),
+              ),
+            if ((canon.creator ?? "").isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2.0),
+                child: Text(
+                  "Надписание книги: ${canon.creator}",
+                  style: small?.copyWith(fontFamily: "OldStandard"),
+                ),
+              ),
+            if ((canon.acrostic ?? "").isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2.0),
+                child: Text(
+                  "Краегранесие: ${canon.acrostic}",
+                  style: small?.copyWith(fontFamily: "OldStandard"),
+                ),
+              ),
+            if (detail.odes.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 24.0),
+                child: Text("Песней этого канона в корпусе нет.", style: small),
+              ),
+            ...detail.odes.map(
+              (ode) => _Ode(
+                ode: ode,
+                anchorKey: _keyFor(ode.ode),
+                fontSize: fontSize,
+                font: font,
+                script: script,
               ),
             ),
-          if (detail.odes.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 24.0),
-              child: Text("Песней этого канона в корпусе нет.", style: small),
-            ),
-          ...detail.odes.map((ode) =>
-              _Ode(
-                  ode: ode,
-                  anchorKey: _keyFor(ode.ode),
-                  fontSize: fontSize,
-                  font: font,
-                  script: script)),
-          ScriptCaveat(source: script),
-        ],
-      )),
+            ScriptCaveat(source: script),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -220,20 +232,26 @@ class _Ode extends StatelessWidget {
               fontFamily: "OldStandard",
               fontWeight: FontWeight.bold,
               fontSize: fontSize + 1.0,
-              color: Theme.of(context).colorScheme.primary,
+              color: readingRubricColor(context),
             ),
           ),
         ),
         if (ode.irmos.isNotEmpty)
           _Group(
-              title: "Ирмос", lines: ode.irmos, fontSize: fontSize, font: font, script: script),
+            title: "Ирмос",
+            lines: ode.irmos,
+            fontSize: fontSize,
+            font: font,
+            script: script,
+          ),
         if (ode.troparia.isNotEmpty)
           _Group(
-              title: "Тропари",
-              lines: ode.troparia,
-              fontSize: fontSize,
-              font: font,
-              script: script),
+            title: "Тропари",
+            lines: ode.troparia,
+            fontSize: fontSize,
+            font: font,
+            script: script,
+          ),
       ],
     );
   }
@@ -261,7 +279,10 @@ class _Group extends StatelessWidget {
       children: [
         Text(title, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 4.0),
-        ...lines.map((line) => _Line(line: line, fontSize: fontSize, font: font, script: script)),
+        ...lines.map(
+          (line) =>
+              _Line(line: line, fontSize: fontSize, font: font, script: script),
+        ),
         const SizedBox(height: 8.0),
       ],
     );
@@ -301,28 +322,36 @@ class _Line extends StatelessWidget {
           if (about.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 2.0),
-              child: Text(about, style: small?.copyWith(fontStyle: FontStyle.italic)),
+              child: Text(
+                about,
+                style: small?.copyWith(fontStyle: FontStyle.italic),
+              ),
             ),
           // Ссылка есть, песнопения по ней нет: греческий слой ссылается на
           // Ирмологий, которого в корпусе нет. Напечатать опознаватель уставным
           // кеглем значило бы выдать машинную строку за ирмос.
           if (line.isUnresolved) ...[
-            Text("Текста в корпусе нет: ирмос напечатан ссылкой.", style: small),
+            Text(
+              "Текста в корпусе нет: ирмос напечатан ссылкой.",
+              style: small,
+            ),
             Text(
               line.reference!,
               style: small?.copyWith(fontFamily: "monospace"),
             ),
           ] else
             // Косая черта — перевод строки: так книга размечает строки песнопения.
-            ...readerChantLines(context, line.text, script).map((row) => Text(
-                  row,
-                  style: TextStyle(
-                    fontFamily: font,
-                    fontSize: fontSize,
-                    height: readingLineHeight(context),
-                    color: readingTextColor(context),
-                  ),
-                )),
+            ...readerChantLines(context, line.text, script).map(
+              (row) => Text(
+                row,
+                style: TextStyle(
+                  fontFamily: font,
+                  fontSize: fontSize,
+                  height: readingLineHeight(context),
+                  color: readingTextColor(context),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -336,10 +365,23 @@ class EmbeddedCanon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final script = chantScript(detail.canon.language);
-    final font = readerFont(context, chantFontFamily(detail.canon.language), script);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (final ode in detail.odes) _Ode(ode: ode, anchorKey: GlobalKey(),
-        fontSize: readingFontSize(context), font: font, script: script),
-    ]);
+    final font = readerFont(
+      context,
+      chantFontFamily(detail.canon.language),
+      script,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final ode in detail.odes)
+          _Ode(
+            ode: ode,
+            anchorKey: GlobalKey(),
+            fontSize: readingFontSize(context),
+            font: font,
+            script: script,
+          ),
+      ],
+    );
   }
 }

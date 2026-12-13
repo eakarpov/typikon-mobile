@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../api/reading.dart';
 import '../dto/text.dart';
+import '../store/offline_downloads.dart';
 import 'package:typikon/apiMapper/v2/errors.dart';
 
 /// Текст и день, в который он читается.
@@ -13,6 +14,8 @@ import 'package:typikon/apiMapper/v2/errors.dart';
 /// запрос дня (нет сети, а в кэше лежит только сам текст) ронял всё вместе:
 /// человек видел ошибку на месте текста, который у него был.
 Future<Reading> getText(String id) async {
+  final saved = await offlineStore.readJson(offlineReadingBucket, id);
+  if (saved != null) return Reading.fromJson(saved, null);
   final dayFuture = _dayByText(id);
   final response = await fetchText(id);
   final day = await dayFuture;
@@ -44,6 +47,7 @@ Future<ReadingList> getLastTexts() async {
     throw Exception('Не получено чтение');
   }
 }
+
 /// Текст с расставленными ударениями.
 ///
 /// Отказ пробрасывается наверх: экран должен вернуть переключатель в книжный вид

@@ -25,7 +25,7 @@ class SignInNeeded extends StatelessWidget {
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 8.0),
             TextButton(
-              onPressed: () => Navigator.pushNamed(context, "/settings"),
+              onPressed: () => Navigator.pushNamed(context, "/account"),
               child: const Text("Войти"),
             ),
           ],

@@ -10,11 +10,14 @@ import '../utils/diagnostic_flags.dart';
 
 /// Within a generation: cache first, stale-while-revalidate.
 /// After app/server updates: network first, retaining saved readings offline.
+/// A null TTL keeps a valid entry until the generation changes.
 Future<http.Response> cachedFetch(
   String key,
   Future<http.Response> Function() fetcher, {
-  Duration ttl = const Duration(hours: 6),
+  Duration? ttl = const Duration(hours: 6),
   bool Function(String body)? isCacheable,
+  bool keepSavedOnInvalidResponse = false,
+  bool serverVersionOnly = false,
   HttpCacheVersions? versions,
 }) async {
   if (networkDiagnosticsEnabled &&
@@ -24,7 +27,9 @@ Future<http.Response> cachedFetch(
   }
   final revision = versions ?? httpCacheVersions;
   await revision.check();
-  final generation = revision.generation;
+  String currentGeneration() =>
+      serverVersionOnly ? revision.serverGeneration : revision.generation;
+  final generation = currentGeneration();
   var entry = await _readCache(key);
   if (entry != null && !isResponseCacheable(_response(entry), isCacheable)) {
     entry = null;
@@ -32,8 +37,10 @@ Future<http.Response> cachedFetch(
   if (entry != null) {
     if (!revision.serverReachable) return _response(entry);
     if (entry.generation == generation) {
-      if (DateTime.now().difference(entry.cachedAt) >= ttl) {
-        unawaited(_revalidate(key, fetcher, isCacheable, revision, generation));
+      if (ttl != null && DateTime.now().difference(entry.cachedAt) >= ttl) {
+        unawaited(
+          _revalidate(key, fetcher, isCacheable, currentGeneration, generation),
+        );
       }
       return _response(entry);
     }
@@ -42,7 +49,9 @@ Future<http.Response> cachedFetch(
     final response = await fetcher();
     if (entry != null && response.statusCode >= 500) return _response(entry);
     if (isResponseCacheable(response, isCacheable)) {
-      await _writeCache(key, response.body, revision, generation);
+      await _writeCache(key, response.body, currentGeneration, generation);
+    } else if (entry != null && keepSavedOnInvalidResponse) {
+      return _response(entry);
     }
     return response;
   } catch (_) {
@@ -87,13 +96,13 @@ Future<void> _revalidate(
   String key,
   Future<http.Response> Function() fetcher,
   bool Function(String body)? isCacheable,
-  HttpCacheVersions revision,
+  String Function() currentGeneration,
   String generation,
 ) async {
   try {
     final response = await fetcher();
     if (isResponseCacheable(response, isCacheable)) {
-      await _writeCache(key, response.body, revision, generation);
+      await _writeCache(key, response.body, currentGeneration, generation);
     }
   } catch (_) {
     // Offline or the server is unavailable — the caller already has cached data.
@@ -140,12 +149,12 @@ Future<_CacheEntry?> _readCache(String key) async {
 Future<void> _writeCache(
   String key,
   String body,
-  HttpCacheVersions revision,
+  String Function() currentGeneration,
   String generation,
 ) async {
   try {
     final file = await _cacheFile(key);
-    if (revision.generation != generation) return;
+    if (currentGeneration() != generation) return;
     await file.writeAsString(
       jsonEncode({
         'generation': generation,

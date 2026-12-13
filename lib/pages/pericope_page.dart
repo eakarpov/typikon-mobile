@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_redux/flutter_redux.dart';
 
@@ -64,22 +65,28 @@ class _PericopePageState extends State<PericopePage> {
           future: reading,
           builder: (context, future) => Text(
             future.hasData ? future.data!.entry.label : "Зачало",
-            style: const TextStyle(fontFamily: "OldStandard"),
+            style: TextStyle(fontFamily: "OldStandard"),
           ),
         ),
         actions: [
-          ScriptToggle(source: TextScript.church, onChanged: () => setState(() {})),
+          ScriptToggle(
+            source: TextScript.church,
+            onChanged: () => setState(() {}),
+          ),
         ],
       ),
-      body: PinchZoom(child: Container(
-        color: readingBackgroundColor(context),
-        child: AsyncView<PericopeReading>(
-          future: reading,
-          message: "Не удалось загрузить зачало.",
-          onRetry: () => setState(_load),
-          onRefresh: _refresh,
-          builder: (context, data) => _body(context, data, settings.fontSize.toDouble()),
-        )),
+      body: PinchZoom(
+        child: Container(
+          color: readingBackgroundColor(context),
+          child: AsyncView<PericopeReading>(
+            future: reading,
+            message: "Не удалось загрузить зачало.",
+            onRetry: () => setState(_load),
+            onRefresh: _refresh,
+            builder: (context, data) =>
+                _body(context, data, settings.fontSize.toDouble()),
+          ),
+        ),
       ),
     );
   }
@@ -93,10 +100,14 @@ class _PericopePageState extends State<PericopePage> {
       children: [
         if (data.textName != null || entry.ranges.isNotEmpty)
           Text(
-            [if (data.textName != null) data.textName!, entry.rangesLabel]
-                .where((part) => part.isNotEmpty)
-                .join(", "),
-            style: const TextStyle(fontFamily: "OldStandard", fontWeight: FontWeight.bold),
+            [
+              if (data.textName != null) data.textName!,
+              entry.rangesLabel,
+            ].where((part) => part.isNotEmpty).join(", "),
+            style: TextStyle(
+              fontFamily: "OldStandard",
+              fontWeight: FontWeight.bold,
+            ),
           ),
         if (where.isNotEmpty)
           Padding(
@@ -116,7 +127,7 @@ class _PericopePageState extends State<PericopePage> {
           ),
         const Divider(height: 24.0),
         if (data.verses.isEmpty)
-          const Text("Текст этого зачала ещё не размечен.")
+          Text("Текст этого зачала ещё не размечен.")
         else
           SelectionMenu.wordsOnly(
             // Зачало всегда церковнославянское: и на запрошенном языке, и
@@ -124,11 +135,12 @@ class _PericopePageState extends State<PericopePage> {
             child: VerseListView(
               verses: data.verses,
               fontSize: fontSize,
-              fontFamily: "Monomakh",
+              fontFamily: churchReadingFont(context),
               script: TextScript.church,
             ),
           ),
-        if (data.verses.isNotEmpty) const ScriptCaveat(source: TextScript.church),
+        if (data.verses.isNotEmpty)
+          const ScriptCaveat(source: TextScript.church),
         if (entry.opensInBible)
           Padding(
             padding: const EdgeInsets.only(top: 16.0),
@@ -138,7 +150,7 @@ class _PericopePageState extends State<PericopePage> {
                 // Тот же путь, что со страницы дня: зачало из указателя
                 // открывается там же, где зачало из чтений дня.
                 onPressed: () => _openInBible(entry),
-                child: const Text("Читать целиком →"),
+                child: Text("Читать целиком →"),
               ),
             ),
           ),

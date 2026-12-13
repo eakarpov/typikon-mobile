@@ -1,3 +1,6 @@
+import '../components/personal_reminder_timing.dart';
+import '../components/quick_access_settings.dart';
+import 'reading_fonts_page.dart';
 import 'commemoration_settings_page.dart';
 import '../utils/service_mode.dart';
 import '../utils/reading_plan_notifications.dart';
@@ -14,23 +17,21 @@ import "package:flutter_colorpicker/flutter_colorpicker.dart";
 import 'package:typikon/store/models/models.dart';
 import 'package:typikon/store/actions/actions.dart';
 import 'package:typikon/api/cached_fetch.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 
-import 'package:typikon/components/api_error_view.dart';
 import 'package:typikon/components/calendar_subscription.dart';
-import 'package:typikon/apiMapper/auth.dart' as auth_api;
 import 'package:typikon/store/pomyannik_cache.dart';
 import 'package:typikon/store/store.dart';
 import 'package:typikon/utils/pomyannik_reminders.dart';
 import 'package:typikon/utils/reading_schemes.dart';
-import 'package:typikon/utils/commemorator.dart';
 import 'package:typikon/utils/notification_permission.dart';
 import 'package:typikon/utils/push.dart';
 import 'package:typikon/store/calendar_feed.dart';
 import 'package:typikon/store/day_reading_notice.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage(context, {super.key});
+  const SettingsPage(context, {super.key, this.initialTab = 0});
+
+  final int initialTab;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -66,8 +67,6 @@ class _SettingsPageState extends State<SettingsPage> {
       context,
     ).showSnackBar(SnackBar(content: Text("Кэш очищен")));
   }
-
-  bool _authInProgress = false;
 
   // Обычными ключами хранилища, а не полем состояния: их читает фоновая задача,
   // а она живёт в отдельном изоляте, где хранилища состояния нет вовсе.
@@ -218,61 +217,6 @@ class _SettingsPageState extends State<SettingsPage> {
     if (value) await refreshPomyannikMirror(appStore?.state.auth.userId);
   }
 
-  void onSignIn(BuildContext context) async {
-    if (_authInProgress) return;
-    setState(() {
-      _authInProgress = true;
-    });
-    try {
-      await auth_api.signInWithGoogle(StoreProvider.of<AppState>(context));
-      // Спрашиваем сразу: иначе раздел поданных записок появился бы у
-      // подтверждённого только со следующим запуском.
-      forgetCommemorator();
-      unawaited(refreshCommemorator());
-    } on GoogleSignInException catch (e) {
-      // Закрыл окно входа — это не неудача, и сообщать о ней незачем.
-      if (e.code != GoogleSignInExceptionCode.canceled && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Не удалось войти через Google")),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        // Не текст исключения: см. failureMessage.
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(failureMessage(e, "Не удалось войти"))),
-        );
-      }
-    } finally {
-      if (mounted)
-        setState(() {
-          _authInProgress = false;
-        });
-    }
-  }
-
-  void onSignOut(BuildContext context) async {
-    if (_authInProgress) return;
-    setState(() {
-      _authInProgress = true;
-    });
-    try {
-      await auth_api.signOut(StoreProvider.of<AppState>(context));
-      forgetCommemorator();
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(failureMessage(e, "Не удалось выйти"))),
-        );
-      }
-    } finally {
-      if (mounted)
-        setState(() {
-          _authInProgress = false;
-        });
-    }
-  }
-
   void onOpenPicker(
     BuildContext context,
     Color value,
@@ -299,7 +243,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 2,
+    length: 3,
+    initialIndex: widget.initialTab,
     child: Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -307,9 +252,13 @@ class _SettingsPageState extends State<SettingsPage> {
           style: TextStyle(fontFamily: 'OldStandard'),
         ),
         bottom: const TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          padding: EdgeInsets.zero,
           tabs: [
             Tab(text: 'Отображение'),
             Tab(text: 'Система'),
+            Tab(text: 'Быстрый доступ'),
           ],
         ),
       ),
@@ -319,6 +268,7 @@ class _SettingsPageState extends State<SettingsPage> {
           children: [
             _displaySettings(context, viewModel),
             _systemSettings(context, viewModel),
+            const QuickAccessSettings(),
           ],
         ),
       ),
@@ -456,6 +406,17 @@ class _SettingsPageState extends State<SettingsPage> {
           "civil": "Гражданский",
           "church": "Уставный",
         },
+      ),
+      ListTile(
+        title: const Text('Шрифты чтения'),
+        subtitle: const Text(
+          'Monomakh и дополнительные шрифты для церковнославянского',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const ReadingFontsPage()),
+        ),
       ),
       _Choices<double?>(
         title: "Ширина текста",
@@ -707,32 +668,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
       ),
-      Padding(
-        padding: EdgeInsets.only(top: 20, left: 16, right: 16),
-        child: Text("Аккаунт", style: TextStyle(fontWeight: FontWeight.bold)),
-      ),
-      Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: viewModel.isSignedIn
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "Вы вошли как ${viewModel.email ?? viewModel.name ?? 'пользователь Google'}",
-                  ),
-                  TextButton(
-                    child: Text(_authInProgress ? "Выходим…" : "Выйти"),
-                    onPressed: _authInProgress
-                        ? null
-                        : () => onSignOut(context),
-                  ),
-                ],
-              )
-            : TextButton(
-                child: Text(_authInProgress ? "Входим…" : "Войти через Google"),
-                onPressed: _authInProgress ? null : () => onSignIn(context),
-              ),
-      ),
       const ListTile(title: Text('Напоминания о правиле')),
       SwitchListTile(
         title: const Text('Напоминать утром'),
@@ -798,6 +733,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ? (value) => _onReminderSource(value!)
               : null,
         ),
+        PersonalReminderTiming(enabled: _reminders),
         SwitchListTile(
           title: const Text("Показывать имена в уведомлении"),
           subtitle: const Text(

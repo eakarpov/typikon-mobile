@@ -1,3 +1,4 @@
+import '../apiMapper/priest.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:typikon/apiMapper/pomyannik.dart';
@@ -6,21 +7,14 @@ import 'package:typikon/apiMapper/v2/errors.dart';
 import 'package:typikon/store/actions/actions.dart';
 import 'package:typikon/store/store.dart';
 
-/// Открыт ли человеку приём записок.
+/// Кэш подтверждённого доступа к кабинету иерея.
 ///
-/// Подтверждают это в личном кабинете на сайте, а отдельной ручки, чтобы о
-/// подтверждении спросить, у сервера нет: единственный признак — как он
-/// отвечает на сам раздел. `200` — открыт, `403` — нет.
-///
-/// **Спрашиваем редко.** Ответ меняется тогда, когда человека подтвердят, то
-/// есть однажды и вручную; спрашивать при каждом запуске значит слать запрос
-/// за ответом, который не менялся месяцами. Раз в сутки — с запасом.
-///
-/// **Отказ сети ничего не решает.** Прежний ответ остаётся: погасить раздел
-/// из-за того, что метро проехало туннель, — значит отнять его у того, кому он
-/// открыт.
+/// Основной источник — явный approved в профиле. Для старого сервера, ещё
+/// не получившего новый маршрут, остаётся проверка приёма по 200/403.
+/// Повторяем проверку через пять минут и после входа; сбой сети не снимает
+/// прежние права. Ответ, пришедший после смены аккаунта, игнорируется.
 @visibleForTesting
-const Duration commemoratorFreshness = Duration(days: 1);
+const Duration commemoratorFreshness = Duration(minutes: 5);
 
 DateTime? _checkedAt;
 
@@ -35,10 +29,13 @@ Future<bool> Function() askServer = _askServer;
 void resetCommemoratorSource() => askServer = _askServer;
 
 Future<bool> _askServer() async {
-  // Первая страница — самый дешёвый способ спросить: другого ответа на этот
-  // вопрос сервер не даёт.
-  await getReceivedNotes();
-  return true;
+  try {
+    return (await const PriestRepository().profile()).approved;
+  } on ApiNotFoundException {
+    // Compatibility while the server release is being rolled out.
+    await getReceivedNotes();
+    return true;
+  }
 }
 
 /// Забыть, когда спрашивали.
@@ -52,6 +49,7 @@ Future<void> refreshCommemorator({bool force = false}) async {
   final store = appStore;
   if (store == null || !store.state.auth.isSignedIn) return;
 
+  final owner = store.state.auth.userId;
   final checkedAt = _checkedAt;
   if (!force &&
       checkedAt != null &&
@@ -61,11 +59,21 @@ Future<void> refreshCommemorator({bool force = false}) async {
 
   try {
     final open = await askServer();
+    if (appStore != store ||
+        store.state.auth.userId != owner ||
+        !store.state.auth.isSignedIn) {
+      return;
+    }
     _checkedAt = DateTime.now();
     store.dispatch(CommemoratorCheckedAction(open));
   } on ApiUnauthorizedException {
     // Сервер ответил про этот самый раздел: приём не открыт. Это ответ, а не
     // поломка, и запоминается он так же, как «открыт».
+    if (appStore != store ||
+        store.state.auth.userId != owner ||
+        !store.state.auth.isSignedIn) {
+      return;
+    }
     _checkedAt = DateTime.now();
     store.dispatch(CommemoratorCheckedAction(false));
   } on SessionExpiredException {

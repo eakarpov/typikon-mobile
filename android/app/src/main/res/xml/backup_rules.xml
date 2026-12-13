@@ -11,9 +11,11 @@
   зашифрованное значение в shared_prefs/FlutterSecureStorage.xml, а ключ к нему —
   в Android Keystore, который не копируется по устройству. Файл без ключа
   приезжает нечитаемым, и попытка его прочесть кончается не пустым значением, а
-  исключением. Лежит там одна кука сессии, которая живёт час и берётся заново
-  входом, — терять нечего.
+  исключением. Файлы защищённого хранилища исповеди тоже исключаются из копии.
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="confession_private.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:confession_private.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:confession_private.xml" />
 </full-backup-content>

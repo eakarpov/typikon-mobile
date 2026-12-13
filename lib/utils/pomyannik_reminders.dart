@@ -52,7 +52,7 @@ class ReminderVerdict {
   const ReminderVerdict.silent(String why) : this._(silence: why);
 
   const ReminderVerdict.show(String body, String payload)
-      : this._(body: body, payload: payload);
+    : this._(body: body, payload: payload);
 
   bool get shows => body != null;
 }
@@ -69,6 +69,7 @@ ReminderVerdict pomyannikVerdict({
   required DateTime now,
   required bool withNames,
   required Set<String> notified,
+  bool personalOnEve = false,
 }) {
   if (!enabled) return const ReminderVerdict.silent("напоминания выключены");
   if (mirror == null) return const ReminderVerdict.silent("зеркала нет");
@@ -86,8 +87,17 @@ ReminderVerdict pomyannikVerdict({
     return const ReminderVerdict.silent("сегодня уже говорили");
   }
 
-  final events = mirror.on(date).where((event) => speaksOf(event, notified)).toList();
-  if (events.isEmpty) return const ReminderVerdict.silent("сегодня нечего сказать");
+  final events = mirror
+      .on(date)
+      .where(
+        (event) =>
+            (!personalOnEve || !personalKinds.contains(event.kind)) &&
+            speaksOf(event, notified),
+      )
+      .toList();
+  if (events.isEmpty) {
+    return const ReminderVerdict.silent("сегодня нечего сказать");
+  }
 
   // Вчерашнее не доигрываем: «вчера был сороковой день» — это напоминание,
   // которое уже не сработало, и поданное поздно оно только обнадёживает зря.
@@ -96,7 +106,9 @@ ReminderVerdict pomyannikVerdict({
     final named = events.where((event) => event.title.isNotEmpty).toList();
     if (named.isNotEmpty) {
       return ReminderVerdict.show(
-        named.length == 1 ? named.single.title : named.map((e) => e.title).join("; "),
+        named.length == 1
+            ? named.single.title
+            : named.map((e) => e.title).join("; "),
         named.length == 1 && named.single.personId != null
             ? "pomyannik:${named.single.personId}"
             : "pomyannik:upcoming",
@@ -132,7 +144,9 @@ String namelessBody(List<UpcomingEvent> events) {
   final birthdays = events.where((e) => e.kind == "birthday").length;
 
   if (namedays == 0 && birthdays == 0) {
-    return memorial == 1 ? "Сегодня поминальный день" : "Сегодня поминальных дней: $memorial";
+    return memorial == 1
+        ? "Сегодня поминальный день"
+        : "Сегодня поминальных дней: $memorial";
   }
 
   final parts = <String>[
@@ -190,6 +204,7 @@ Future<void> checkPomyannikAndNotify({
 }) async {
   final at = now ?? DateTime.now();
 
+  final onEve = await personalRemindersOnEve();
   final verdict = pomyannikVerdict(
     enabled: await remindersEnabled(),
     mirror: await readPomyannikMirror(),
@@ -197,10 +212,64 @@ Future<void> checkPomyannikAndNotify({
     now: at,
     withNames: await namesInReminders(),
     notified: await notifiedPersons(),
+    personalOnEve: onEve,
   );
+  if (verdict.shows) {
+    await show(verdict.body!, verdict.payload!);
+    await rememberPomyannikNotice(today(at));
+  }
+  final evening = personalEveVerdict(
+    enabled: await remindersEnabled() && onEve,
+    mirror: await readPomyannikMirror(),
+    lastNotifiedDate: await lastPersonalEveNotice(),
+    now: at,
+    withNames: await namesInReminders(),
+    notified: await notifiedPersons(),
+  );
+  if (evening.shows) {
+    await show(evening.body!, evening.payload!);
+    await rememberPersonalEveNotice(today(at));
+  }
+}
 
-  if (!verdict.shows) return;
-
-  await show(verdict.body!, verdict.payload!);
-  await rememberPomyannikNotice(today(at));
+/// Tomorrow is a calendar day, including across daylight-saving transitions.
+ReminderVerdict personalEveVerdict({
+  required bool enabled,
+  required PomyannikMirror? mirror,
+  required String? lastNotifiedDate,
+  required DateTime now,
+  required bool withNames,
+  required Set<String> notified,
+}) {
+  if (!enabled ||
+      mirror == null ||
+      now.difference(mirror.fetchedAt) > mirrorLifetime ||
+      now.hour < 18 ||
+      now.hour >= lastHour ||
+      lastNotifiedDate == today(now)) {
+    return const ReminderVerdict.silent(
+      'вечернее напоминание сейчас не требуется',
+    );
+  }
+  final date = today(DateTime(now.year, now.month, now.day + 1));
+  final events = mirror
+      .on(date)
+      .where((e) => personalKinds.contains(e.kind) && speaksOf(e, notified))
+      .toList();
+  if (events.isEmpty) {
+    return const ReminderVerdict.silent('завтра нет отмеченных праздников');
+  }
+  final named = events.where((e) => e.title.isNotEmpty).toList();
+  if (withNames && named.isNotEmpty) {
+    return ReminderVerdict.show(
+      'Завтра ${named.map((e) => e.title[0].toLowerCase() + e.title.substring(1)).join("; ")}',
+      named.length == 1 && named.single.personId != null
+          ? 'pomyannik:${named.single.personId}'
+          : 'pomyannik:upcoming',
+    );
+  }
+  return ReminderVerdict.show(
+    namelessBody(events).replaceFirst('Сегодня', 'Завтра'),
+    'pomyannik:upcoming',
+  );
 }

@@ -8,7 +8,9 @@ import 'package:typikon/utils/pomyannik_import.dart';
 /// Разбор списка имён. Словарь чинов — настоящий, с сервера.
 void main() {
   final vocabulary = Vocabulary.fromJson(
-    jsonDecode(File("test/fixtures/pomyannik_vocabulary.json").readAsStringSync()),
+    jsonDecode(
+      File("test/fixtures/pomyannik_vocabulary.json").readAsStringSync(),
+    ),
   );
 
   ImportResult parse(String text, {String kind = living}) =>
@@ -23,19 +25,30 @@ void main() {
 
   group("чин отделяется от имени", () {
     test("полной формой — именительной и родительной", () {
-      final result = parse("протоиерея Иоанна\nмладенец Мария\nвоина Александра");
+      final result = parse(
+        "протоиерея Иоанна\nмладенец Мария\nвоина Александра",
+      );
 
-      expect(result.names.map((n) => "${n.rank}:${n.name}"),
-          ["protoierey:Иоанна", "mladenets:Мария", "voin:Александра"]);
+      expect(result.names.map((n) => "${n.rank}:${n.name}"), [
+        "protoierey:Иоанна",
+        "mladenets:Мария",
+        "voin:Александра",
+      ]);
     });
 
     test("сокращением с точкой", () {
       // Таблицы сокращений нет нарочно: она всё равно не угадала бы, кто как
       // сокращает, — сверяется начало слова.
-      final result = parse("прот. Иоанна\nмл. Марии\nмон. Иосифа\nархим. Тихона");
+      final result = parse(
+        "прот. Иоанна\nмл. Марии\nмон. Иосифа\nархим. Тихона",
+      );
 
-      expect(result.names.map((n) => n.rank),
-          ["protoierey", "mladenets", "monah", "arhimandrit"]);
+      expect(result.names.map((n) => n.rank), [
+        "protoierey",
+        "mladenets",
+        "monah",
+        "arhimandrit",
+      ]);
     });
 
     test("женской формой", () {
@@ -57,7 +70,14 @@ void main() {
       expect(parse("иер. Василия").names.single.rank, "ierey");
       expect(parse("иером. Серафима").names.single.rank, "ieromonah");
       expect(parse("архим. Тихона").names.single.rank, "arhimandrit");
-      expect(parse("архиер. Николая").names.single.rank, "arhierey");
+      expect(parse("еп. Николая").names.single.rank, "episkop");
+      expect(parse("архиеп. Николая").names.single.rank, "arhiepiskop");
+      expect(parse("митр. Николая").names.single.rank, "mitropolit");
+      expect(parse("патр. Николая").names.single.rank, "patriarh");
+      expect(parse("протопр. Николая").names.single.rank, "protopresviter");
+      expect(parse("иерод. Николая").names.single.rank, "ierodiakon");
+      expect(parse("схиархим. Николая").names.single.rank, "shiarhimandrit");
+      expect(parse("архиер. Николая").names.single.rank, isNull);
     });
 
     test("неоднозначное сокращение не берётся", () {
@@ -71,8 +91,14 @@ void main() {
 
     test("чин не из этого столбца не ставится", () {
       // «Убиенный» бывает только об усопших, «болящий» — только о живых.
-      expect(parse("убиенного Георгия", kind: living).names.single.rank, isNull);
-      expect(parse("убиенного Георгия", kind: departed).names.single.rank, "ubiennyy");
+      expect(
+        parse("убиенного Георгия", kind: living).names.single.rank,
+        isNull,
+      );
+      expect(
+        parse("убиенного Георгия", kind: departed).names.single.rank,
+        "ubiennyy",
+      );
       expect(parse("болящей Анны", kind: departed).names.single.rank, isNull);
     });
   });
@@ -80,8 +106,13 @@ void main() {
   test("нумерация и маркеры списка срезаются", () {
     final result = parse("1. Иоанна\n2) Марии\n— Николая\n• Анны\n* Петра");
 
-    expect(result.names.map((n) => n.name),
-        ["Иоанна", "Марии", "Николая", "Анны", "Петра"]);
+    expect(result.names.map((n) => n.name), [
+      "Иоанна",
+      "Марии",
+      "Николая",
+      "Анны",
+      "Петра",
+    ]);
   });
 
   test("заголовки столбцов не становятся именами", () {

@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -289,7 +290,7 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Мой круг'),
+      title: Text('Мой круг'),
       actions: [
         IconButton(
           onPressed: busy || catalog == null ? null : edit,
@@ -306,11 +307,11 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
                 Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
               TextButton(
                 onPressed: busy ? null : load,
-                child: const Text('Повторить'),
+                child: Text('Повторить'),
               ),
               TextButton(
                 onPressed: () => Navigator.pushNamed(context, '/rule/legacy'),
-                child: const Text('Открыть прежнее правило'),
+                child: Text('Открыть прежнее правило'),
               ),
             ],
           )
@@ -359,7 +360,7 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
                               if (mounted) setState(() => busy = false);
                             }
                           },
-                    child: const Text('Синхронизировать'),
+                    child: Text('Синхронизировать'),
                   ),
                   TextButton(
                     onPressed: busy
@@ -368,34 +369,32 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
                             final yes = await showDialog<bool>(
                               context: context,
                               builder: (c) => AlertDialog(
-                                title: const Text(
-                                  'Загрузить круг из аккаунта?',
-                                ),
-                                content: const Text(
+                                title: Text('Загрузить круг из аккаунта?'),
+                                content: Text(
                                   'Местные несинхронизированные изменения будут отброшены. Сначала можно сохранить состав отдельными вариантами.',
                                 ),
                                 actions: [
                                   TextButton(
                                     onPressed: () => Navigator.pop(c, false),
-                                    child: const Text('Отмена'),
+                                    child: Text('Отмена'),
                                   ),
                                   TextButton(
                                     onPressed: () => Navigator.pop(c, true),
-                                    child: const Text('Загрузить'),
+                                    child: Text('Загрузить'),
                                   ),
                                 ],
                               ),
                             );
                             if (yes == true) await load(discard: true);
                           },
-                    child: const Text('Загрузить аккаунт'),
+                    child: Text('Загрузить аккаунт'),
                   ),
                 ],
                 if (state['legacyPsalterBookmark'] != null)
                   TextButton(
                     onPressed: () =>
                         Navigator.pushNamed(context, '/psalter/serial'),
-                    child: const Text('Продолжить чтение Псалтири подряд'),
+                    child: Text('Продолжить чтение Псалтири подряд'),
                   ),
                 if (state['pending'] != null)
                   Text(
@@ -404,7 +403,7 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text('Вечер ${dayLabel(DateTime.parse(date))}'),
-                  subtitle: const Text(
+                  subtitle: Text(
                     'Затем утро и день следующей даты. Новый цикл — в 15:00.',
                   ),
                   trailing: const Icon(Icons.calendar_month),
@@ -435,7 +434,7 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
                     ),
                   ),
                 if (preview?['offline'] == true)
-                  const Text('Сохранённая копия без сети.'),
+                  Text('Сохранённая копия без сети.'),
                 if (preview != null)
                   Text(
                     preview!['complete'] == true
@@ -494,10 +493,10 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
                 if (preview?['communion'] != null) _communion(),
                 OutlinedButton(
                   onPressed: busy || catalog == null ? null : edit,
-                  child: const Text('Изменить состав'),
+                  child: Text('Изменить состав'),
                 ),
                 ExpansionTile(
-                  title: const Text('Источники и редакции'),
+                  title: Text('Источники и редакции'),
                   children: circleList(catalog?['sources'])
                       .map(
                         (s) => ListTile(
@@ -518,10 +517,8 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
                       .toList(),
                 ),
                 ExpansionTile(
-                  title: const Text('История чтения'),
-                  subtitle: const Text(
-                    'Пропуски не переносятся на следующие дни',
-                  ),
+                  title: Text('История чтения'),
+                  subtitle: Text('Пропуски не переносятся на следующие дни'),
                   children: [
                     for (final entry in circleHistoryEntries(state))
                       ListTile(
@@ -543,7 +540,7 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
                 ),
                 TextButton(
                   onPressed: () => Navigator.pushNamed(context, '/rule/legacy'),
-                  child: const Text('Прежнее правило и настройки'),
+                  child: Text('Прежнее правило и настройки'),
                 ),
               ],
             ),
@@ -610,7 +607,7 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
                       'blockId': b['id'],
                       'expectedCursor': s['cursor'],
                     }, rebuild: true),
-              child: const Text('Читать дальше в своём темпе'),
+              child: Text('Читать дальше в своём темпе'),
             ),
           for (final prepared in _matchingPreparation(b['id'] as String))
             TextButton(
@@ -646,12 +643,12 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
                 ),
           TextButton(
             onPressed: () => read(b['id'] as String),
-            child: const Text('Читать'),
+            child: Text('Читать'),
           ),
           if (b['kind'] == 'reading-plan')
             TextButton(
               onPressed: () => Navigator.pushNamed(context, '/reading-plan'),
-              child: const Text('Открыть план и перейти к следующему чтению'),
+              child: Text('Открыть план и перейти к следующему чтению'),
             ),
         ],
       ),
@@ -676,12 +673,12 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
                 if (s['due'] == true)
                   TextButton(
                     onPressed: () => read('communion:${c['date']}:${s['id']}'),
-                    child: const Text('Читать в общем последовании'),
+                    child: Text('Читать в общем последовании'),
                   )
                 else
-                  const Text('Откройте круг на назначенную дату для чтения.'),
+                  Text('Откройте круг на назначенную дату для чтения.'),
                 CheckboxListTile(
-                  title: const Text('Прочитано'),
+                  title: Text('Прочитано'),
                   value:
                       circleMap(
                         cycle['marks'],
@@ -698,7 +695,7 @@ class _PrayerCirclePageState extends State<PrayerCirclePage>
             ),
           TextButton(
             onPressed: () => Navigator.pushNamed(context, '/communion'),
-            child: const Text('Дата и напоминания подготовки'),
+            child: Text('Дата и напоминания подготовки'),
           ),
         ],
       ),
@@ -807,7 +804,7 @@ class _CircleReaderState extends State<_CircleReader> {
     },
     child: Scaffold(
       appBar: AppBar(
-        title: const Text('Келейное последование'),
+        title: Text('Келейное последование'),
         actions: [
           IconButton(
             tooltip: 'Оглавление',
@@ -836,7 +833,7 @@ class _CircleReaderState extends State<_CircleReader> {
               children: [
                 if (error != null) Text(error!),
                 if (widget.preview['complete'] != true)
-                  const Text(
+                  Text(
                     'Часть текстов недоступна. Список недостающего — на экране круга.',
                   ),
                 for (final r in rows) _row(r),
@@ -870,7 +867,7 @@ class _CircleReaderState extends State<_CircleReader> {
             if (blockId != null)
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Прочитано'),
+                title: Text('Прочитано'),
                 value: circleMap(cycle['marks'])[blockId] == true,
                 onChanged: busy
                     ? null
@@ -897,7 +894,7 @@ class _CircleReaderState extends State<_CircleReader> {
             if (r['note'] != null)
               Text(
                 r['note'] as String,
-                style: const TextStyle(fontStyle: FontStyle.italic),
+                style: TextStyle(fontStyle: FontStyle.italic),
               ),
             if (r['kind'] == 'rubric')
               Text(
@@ -906,7 +903,7 @@ class _CircleReaderState extends State<_CircleReader> {
                   (m) => m[1]!,
                 ),
                 style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
+                  color: readingRubricColor(context),
                   fontStyle: FontStyle.italic,
                 ),
               )
@@ -917,11 +914,11 @@ class _CircleReaderState extends State<_CircleReader> {
                 text: r['text'] as String,
                 footnotes: List<String>.from(r['footnotes'] as List? ?? []),
                 fontFamily: circleMap(cycle['config'])['readerFont'] == 'church'
-                    ? 'Monomakh'
+                    ? churchReadingFont(context)
                     : circleMap(cycle['config'])['readerFont'] == 'civil'
                     ? 'OldStandard'
                     : r['language'] == 'cu'
-                    ? 'Monomakh'
+                    ? churchReadingFont(context)
                     : 'OldStandard',
               ),
             if (repeat > 1)
@@ -953,14 +950,14 @@ class _CircleReaderState extends State<_CircleReader> {
                     onPressed: busy
                         ? null
                         : () => op('counter', {'blockId': blockId, 'count': 0}),
-                    child: const Text('Сбросить'),
+                    child: Text('Сбросить'),
                   ),
                 ],
               ),
             if (r['poklon'] != null && r['poklon'] != false)
               Text(
                 r['poklon'] is String ? r['poklon'] as String : 'Поклон',
-                style: const TextStyle(fontStyle: FontStyle.italic),
+                style: TextStyle(fontStyle: FontStyle.italic),
               ),
             Align(
               alignment: Alignment.centerRight,

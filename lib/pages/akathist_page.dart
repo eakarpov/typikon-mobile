@@ -51,18 +51,26 @@ class _AkathistPageState extends State<AkathistPage> {
     akathist = getAkathist(widget.id);
   }
 
-  GlobalKey _keyFor(int index) => _stanzaKeys.putIfAbsent(index, () => GlobalKey());
+  GlobalKey _keyFor(int index) =>
+      _stanzaKeys.putIfAbsent(index, () => GlobalKey());
 
   @override
   Widget build(BuildContext context) {
-    final fontSize =
-        StoreProvider.of<AppState>(context).state.settings.fontSize.toDouble();
+    final fontSize = StoreProvider.of<AppState>(
+      context,
+    ).state.settings.fontSize.toDouble();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Акафист", style: TextStyle(fontFamily: "OldStandard")),
+        title: const Text(
+          "Акафист",
+          style: TextStyle(fontFamily: "OldStandard"),
+        ),
         actions: [
-          ScriptToggle(source: chantScript(null), onChanged: () => setState(() {})),
+          ScriptToggle(
+            source: chantScript(null),
+            onChanged: () => setState(() {}),
+          ),
           FutureBuilder<AkathistDetail>(
             future: akathist,
             builder: (context, future) {
@@ -75,10 +83,16 @@ class _AkathistPageState extends State<AkathistPage> {
                 onPressed: () => showTableOfContents(
                   context,
                   stanzas
-                      .map((stanza) => TocEntry(
-                            title: stanzaLabel(stanza.unit, stanza.stanza, stanza.kind),
-                            anchorKey: _keyFor(stanza.index),
-                          ))
+                      .map(
+                        (stanza) => TocEntry(
+                          title: stanzaLabel(
+                            stanza.unit,
+                            stanza.stanza,
+                            stanza.kind,
+                          ),
+                          anchorKey: _keyFor(stanza.index),
+                        ),
+                      )
                       .toList(),
                 ),
               );
@@ -86,15 +100,17 @@ class _AkathistPageState extends State<AkathistPage> {
           ),
         ],
       ),
-      body: PinchZoom(child: Container(
-        color: readingBackgroundColor(context),
-        child: AsyncView<AkathistDetail>(
-          future: akathist,
-          message: "Не удалось открыть акафист.",
-          onRetry: () => setState(_load),
-          onRefresh: _refresh,
-          builder: (context, data) => _body(context, data, fontSize),
-        )),
+      body: PinchZoom(
+        child: Container(
+          color: readingBackgroundColor(context),
+          child: AsyncView<AkathistDetail>(
+            future: akathist,
+            message: "Не удалось открыть акафист.",
+            onRetry: () => setState(_load),
+            onRefresh: _refresh,
+            builder: (context, data) => _body(context, data, fontSize),
+          ),
+        ),
       ),
     );
   }
@@ -124,7 +140,10 @@ class _AkathistPageState extends State<AkathistPage> {
               children: [
                 Text(
                   akathist.title,
-                  style: TextStyle(fontFamily: "OldStandard", fontSize: fontSize + 2.0),
+                  style: TextStyle(
+                    fontFamily: "OldStandard",
+                    fontSize: fontSize + 2.0,
+                  ),
                 ),
                 if (about.isNotEmpty)
                   Padding(
@@ -134,7 +153,10 @@ class _AkathistPageState extends State<AkathistPage> {
                 if ((akathist.memory ?? "").isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4.0),
-                    child: Text("напечатан в службе: ${akathist.memory}", style: small),
+                    child: Text(
+                      "напечатан в службе: ${akathist.memory}",
+                      style: small,
+                    ),
                   ),
                 if ((detail.sourceBook ?? "").isNotEmpty)
                   Padding(
@@ -157,11 +179,13 @@ class _AkathistPageState extends State<AkathistPage> {
                 if (detail.stanzas.isEmpty)
                   Text("Текста акафиста в корпусе нет.", style: small)
                 else
-                  ...detail.stanzas.map((stanza) => _Stanza(
-                        key: _keyFor(stanza.index),
-                        stanza: stanza,
-                        fontSize: fontSize,
-                      )),
+                  ...detail.stanzas.map(
+                    (stanza) => _Stanza(
+                      key: _keyFor(stanza.index),
+                      stanza: stanza,
+                      fontSize: fontSize,
+                    ),
+                  ),
                 ScriptCaveat(source: chantScript(null)),
               ],
             ),
@@ -174,15 +198,23 @@ class _AkathistPageState extends State<AkathistPage> {
             ),
             // Молитва при акафисте — не строфа: ни номера, ни места в акростихе.
             // Но печатается она здесь же, и читателю нужна здесь же.
-            ...detail.prayers.map((prayer) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    prayer.display,
-                    style: const TextStyle(fontFamily: "OldStandard"),
-                  ),
-                  subtitle: (prayer.incipit ?? "").isEmpty ? null : Text(prayer.incipit!),
-                  onTap: () => Navigator.pushNamed(context, "/prayers", arguments: prayer.id),
-                )),
+            ...detail.prayers.map(
+              (prayer) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  prayer.display,
+                  style: const TextStyle(fontFamily: "OldStandard"),
+                ),
+                subtitle: (prayer.incipit ?? "").isEmpty
+                    ? null
+                    : Text(prayer.incipit!),
+                onTap: () => Navigator.pushNamed(
+                  context,
+                  "/prayers",
+                  arguments: prayer.id,
+                ),
+              ),
+            ),
           ],
         ],
       ),
@@ -191,7 +223,11 @@ class _AkathistPageState extends State<AkathistPage> {
 }
 
 class _Refrain extends StatelessWidget {
-  const _Refrain({required this.title, required this.text, required this.fontSize});
+  const _Refrain({
+    required this.title,
+    required this.text,
+    required this.fontSize,
+  });
 
   final String title;
   final String text;
@@ -205,16 +241,22 @@ class _Refrain extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: Theme.of(context).textTheme.bodySmall),
-          ...readerChantLines(context, text, chantScript(null)).map((line) => Text(
-                line,
-                style: TextStyle(
-                  fontFamily: readerFont(context, chantFontFamily(null), chantScript(null)),
-                  fontSize: fontSize,
-                  height: readingLineHeight(context),
-                  fontStyle: FontStyle.italic,
-                  color: readingTextColor(context),
+          ...readerChantLines(context, text, chantScript(null)).map(
+            (line) => Text(
+              line,
+              style: TextStyle(
+                fontFamily: readerFont(
+                  context,
+                  chantFontFamily(null),
+                  chantScript(null),
                 ),
-              )),
+                fontSize: fontSize,
+                height: readingLineHeight(context),
+                fontStyle: FontStyle.italic,
+                color: readingTextColor(context),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -245,7 +287,7 @@ class _Stanza extends StatelessWidget {
                 style: TextStyle(
                   fontFamily: "OldStandard",
                   fontSize: fontSize,
-                  color: Theme.of(context).colorScheme.primary,
+                  color: readingRubricColor(context),
                 ),
               ),
               // Недостающая буква краегранесия значит потерянную строфу — за тем
@@ -260,15 +302,21 @@ class _Stanza extends StatelessWidget {
           if (stanza.isProoimion)
             Text("вступительный кондак, вне краегранесия", style: small),
           const SizedBox(height: 4.0),
-          ...readerChantLines(context, stanza.text, chantScript(null)).map((line) => Text(
-                line,
-                style: TextStyle(
-                  fontFamily: readerFont(context, chantFontFamily(null), chantScript(null)),
-                  fontSize: fontSize,
-                  height: readingLineHeight(context),
-                  color: readingTextColor(context),
+          ...readerChantLines(context, stanza.text, chantScript(null)).map(
+            (line) => Text(
+              line,
+              style: TextStyle(
+                fontFamily: readerFont(
+                  context,
+                  chantFontFamily(null),
+                  chantScript(null),
                 ),
-              )),
+                fontSize: fontSize,
+                height: readingLineHeight(context),
+                color: readingTextColor(context),
+              ),
+            ),
+          ),
         ],
       ),
     );

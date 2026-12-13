@@ -1,3 +1,6 @@
+import '../domain/pomyannik_age.dart';
+import '../utils/pomyannik_suffix.dart';
+
 // Помянник — перечень ЛИЦ, а не список строк: у каждого своё имя, свой чин и
 // свои даты, и от них считаются дни, ради которых помянник и заводят.
 //
@@ -89,35 +92,48 @@ class Person {
   final String? mark;
   final String? rankUntil;
   final String? signature;
+  final String? commemorationSuffix;
+  final String? manualGenitive, manualDative;
+  final bool hasNameParadigm;
   final String? slavonic;
   final String? slavonicSource;
   String? get statusRank => temporaryRanks.contains(rank) ? null : rank;
   String? get temporaryRank =>
       mark ?? (temporaryRanks.contains(rank) ? rank : null);
-  List<String> get activeRanks {
-    final on = DateTime.now()
+  List<String> get activeRanks => activeRanksOn(DateTime.now());
+  List<String> activeRanksOn(DateTime at) {
+    final on = at
         .toUtc()
         .add(const Duration(hours: 3))
         .toIso8601String()
         .substring(0, 10);
-    final result = <String>[if (statusRank != null) statusRank!];
-    final markAllowed =
-        temporaryRank != null &&
-        (temporaryRank == 'novoprestavlennyy'
-            ? kind == departed
-            : kind == living);
-    if (markAllowed) {
-      if (rankUntil == null || rankUntil!.compareTo(on) >= 0)
-        result.add(temporaryRank!);
-    } else if (kind == departed &&
+    final status = effectiveAgeStatus(
+      rank: statusRank,
+      born: born,
+      died: died,
+      sex: sex,
+      kind: kind,
+      on: on,
+    );
+    final result = <String>[if (status != null) status];
+    if (kind == departed &&
         RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(died ?? '')) {
       final from = DateTime.tryParse(died!);
-      final now = DateTime.tryParse(on);
-      if (from != null && now != null) {
-        final days = now.difference(from).inDays;
-        if (days >= 0 && days < 40) result.add('novoprestavlennyy');
+      final today = DateTime.tryParse(on);
+      if (from != null && today != null) {
+        final days = today.difference(from).inDays;
+        if (days >= 0 && days < 40) return [...result, 'novoprestavlennyy'];
       }
     }
+    final datedNewlyDeparted =
+        temporaryRank == 'novoprestavlennyy' &&
+        kind == departed &&
+        RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(died ?? '');
+    if (!datedNewlyDeparted &&
+        temporaryRank != null &&
+        temporaryMarkSuits(temporaryRank!, kind) &&
+        (rankUntil == null || rankUntil!.compareTo(on) >= 0))
+      result.add(temporaryRank!);
     return result;
   }
 
@@ -144,6 +160,10 @@ class Person {
     this.mark,
     this.rankUntil,
     this.signature,
+    this.commemorationSuffix,
+    this.manualGenitive,
+    this.manualDative,
+    this.hasNameParadigm = false,
     this.slavonic,
     this.slavonicSource,
     this.relation,
@@ -177,6 +197,14 @@ class Person {
     mark: json["mark"],
     rankUntil: json["rankUntil"],
     signature: json["signature"],
+    commemorationSuffix: parseCommemorationSuffix(json["commemorationSuffix"]),
+    manualGenitive: json["manualGenitive"],
+    manualDative: json["manualDative"],
+    hasNameParadigm:
+        json["slavonic"] is Map &&
+        (json["slavonic"]["hasParadigm"] ??
+                (json["slavonic"]["source"] == "lexicon")) ==
+            true,
     slavonic: json["slavonic"] is Map ? json["slavonic"]["genitive"] : null,
     slavonicSource: json["slavonic"] is Map ? json["slavonic"]["source"] : null,
     relation: json["relation"],
@@ -211,6 +239,9 @@ class Person {
     "mark": temporaryRank,
     "rankUntil": rankUntil,
     "signature": signature,
+    "commemorationSuffix": commemorationSuffix,
+    "manualGenitive": manualGenitive,
+    "manualDative": manualDative,
     "groups": groups,
     "relation": relation,
     "born": born,
@@ -229,6 +260,9 @@ class Person {
     Object? mark = _keep,
     Object? rankUntil = _keep,
     Object? signature = _keep,
+    Object? commemorationSuffix = _keep,
+    Object? manualGenitive = _keep,
+    Object? manualDative = _keep,
     List<String>? groups,
     Object? relation = _keep,
     Object? born = _keep,
@@ -246,6 +280,16 @@ class Person {
     mark: mark == _keep ? this.mark : mark as String?,
     rankUntil: rankUntil == _keep ? this.rankUntil : rankUntil as String?,
     signature: signature == _keep ? this.signature : signature as String?,
+    commemorationSuffix: commemorationSuffix == _keep
+        ? this.commemorationSuffix
+        : commemorationSuffix as String?,
+    manualGenitive: manualGenitive == _keep
+        ? this.manualGenitive
+        : manualGenitive as String?,
+    manualDative: manualDative == _keep
+        ? this.manualDative
+        : manualDative as String?,
+    hasNameParadigm: hasNameParadigm,
     slavonic: slavonic,
     slavonicSource: slavonicSource,
     relation: relation == _keep ? this.relation : relation as String?,
@@ -262,11 +306,21 @@ class Person {
 
 const temporaryRanks = {
   'bolyashchiy',
+  'tyazhkobolyashchiy',
+  'uchashchiysya',
+  'prisnopamyatnyy',
+  'ubiennyy',
   'puteshestvuyushchiy',
   'zaklyuchennyy',
   'neprazdnaya',
   'novoprestavlennyy',
 };
+
+bool temporaryMarkSuits(String mark, String kind) =>
+    mark == 'prisnopamyatnyy' ||
+    (mark == 'novoprestavlennyy' || mark == 'ubiennyy'
+        ? kind == departed
+        : kind == living);
 
 /// Часовой для `copyWith`: без него «не передали» и «передали null» неразличимы,
 /// а здесь это разница между «оставить дату» и «стереть её».
@@ -692,9 +746,56 @@ class NoteSheet {
   );
 }
 
+class NoteAssignment {
+  final String serviceId, timeZone, title, place, donationDetails;
+  final DateTime? startsAt;
+  const NoteAssignment({
+    required this.serviceId,
+    required this.timeZone,
+    required this.title,
+    this.place = '',
+    this.donationDetails = '',
+    this.startsAt,
+  });
+  factory NoteAssignment.fromJson(Map<String, dynamic> j) => NoteAssignment(
+    serviceId: j['serviceId'] ?? '',
+    timeZone: j['timeZone'] ?? 'Europe/Moscow',
+    title: j['title'] ?? '',
+    place: j['place'] ?? '',
+    donationDetails: j['donationDetails'] ?? '',
+    startsAt: DateTime.tryParse(j['startsAt'] ?? ''),
+  );
+}
+
+class NotePartStatus {
+  final String part, queueStatus;
+  final int namesCount;
+  final DateTime? readAt;
+  final NoteAssignment? assignment;
+  const NotePartStatus({
+    required this.part,
+    required this.queueStatus,
+    this.namesCount = 0,
+    this.readAt,
+    this.assignment,
+  });
+  factory NotePartStatus.fromJson(Map<String, dynamic> j) => NotePartStatus(
+    part: j['part'] ?? '',
+    queueStatus: j['queueStatus'] ?? 'waiting',
+    namesCount: j['namesCount'] ?? 0,
+    readAt: DateTime.tryParse(j['readAt'] ?? ''),
+    assignment: j['assignment'] is Map
+        ? NoteAssignment.fromJson(Map<String, dynamic>.from(j['assignment']))
+        : null,
+  );
+}
+
 /// Поданная записка.
 class Zapiska {
   final String id;
+  final String? queueStatus, part;
+  final List<NotePartStatus> partStatuses;
+  final NoteAssignment? assignment;
   final String kind;
   final List<NoteName> names;
 
@@ -710,6 +811,10 @@ class Zapiska {
 
   const Zapiska({
     required this.id,
+    this.queueStatus,
+    this.part,
+    this.partStatuses = const [],
+    this.assignment,
     required this.kind,
     this.names = const [],
     this.namesCount = 0,
@@ -720,6 +825,7 @@ class Zapiska {
     this.sweptAt,
   });
 
+  String get readingKey => part == null ? id : '$id:$part';
   bool get unread => readAt == null;
   bool get swept => sweptAt != null;
 
@@ -731,6 +837,15 @@ class Zapiska {
 
   factory Zapiska.fromJson(Map<String, dynamic> json) => Zapiska(
     id: json["id"] ?? "",
+    queueStatus: json["queueStatus"],
+    part: json['part'],
+    partStatuses: [
+      for (final p in json['partStatuses'] ?? [])
+        NotePartStatus.fromJson(Map<String, dynamic>.from(p)),
+    ],
+    assignment: json["assignment"] is Map
+        ? NoteAssignment.fromJson(Map<String, dynamic>.from(json["assignment"]))
+        : null,
     kind: json["kind"] ?? "",
     names: json["names"] is List
         ? (json["names"] as List).map((e) => NoteName.fromJson(e)).toList()
@@ -807,6 +922,7 @@ class NameCheck {
   /// нашлось. **Незнакомое принимается**: указатель выведен нами и неполон, и
   /// отвергать по нему имя человека нельзя.
   final String status;
+  final bool hasNameParadigm;
 
   final List<NameSuggestion> suggestions;
 
@@ -814,12 +930,18 @@ class NameCheck {
     required this.name,
     required this.status,
     this.suggestions = const [],
+    this.hasNameParadigm = false,
   });
 
   bool get hasHint => suggestions.isNotEmpty;
 
   factory NameCheck.fromJson(Map<String, dynamic> json) => NameCheck(
     name: json["name"] ?? "",
+    hasNameParadigm:
+        json["slavonic"] is Map &&
+        (json["slavonic"]["hasParadigm"] ??
+                (json["slavonic"]["source"] == "lexicon")) ==
+            true,
     status: json["status"] ?? "unknown",
     suggestions: json["suggestions"] is List
         ? (json["suggestions"] as List)

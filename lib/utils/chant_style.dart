@@ -1,3 +1,5 @@
+import '../fonts/reading_fonts.dart';
+
 /// Каким шрифтом рисовать текст певческого корпуса.
 ///
 /// **Коды здесь не те, что у Библии.** У изданий Библии начертание зовётся `cu`
@@ -31,8 +33,10 @@ const String _civilFont = "OldStandard";
 /// такое издание в корпусе — оно нарисуется верно с первого дня.
 const Set<String> _churchScripts = {"cu", "ro_cyr"};
 
-String chantFontFamily(String? language) =>
-    _churchScripts.contains(language) ? _churchFont : _civilFont;
+String chantFontFamily(String? language) => readingFonts.resolve(
+  _churchScripts.contains(language) ? _churchFont : _civilFont,
+  language: language,
+);
 
 /// Строки песнопения.
 ///

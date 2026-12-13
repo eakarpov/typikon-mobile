@@ -1,6 +1,6 @@
+import '../utils/commemoration_day.dart';
 import 'package:flutter/material.dart';
 import '../apiMapper/commemoration.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../store/store.dart' show appStore;
 import '../components/api_error_view.dart';
 
@@ -10,10 +10,18 @@ const commemorationPlaces = {
   'psalter-3': 'Псалтирь · после третьей славы',
   'morning-living': 'Утренние молитвы · о здравии',
   'morning-departed': 'Утренние молитвы · о упокоении',
+  'evening-living': 'Вечерние молитвы · о здравии',
+  'evening-departed': 'Вечерние молитвы · о упокоении',
 };
 
 class CommemorationSettingsPage extends StatefulWidget {
-  const CommemorationSettingsPage({super.key});
+  const CommemorationSettingsPage({super.key, this.loader, this.saver});
+  final Future<Map<String, dynamic>> Function()? loader;
+  final Future<Map<String, dynamic>> Function(
+    String place,
+    Map<String, dynamic> selection,
+  )?
+  saver;
   @override
   State<CommemorationSettingsPage> createState() => _State();
 }
@@ -22,15 +30,22 @@ class _State extends State<CommemorationSettingsPage> {
   Map<String, dynamic>? data;
   Object? error;
   bool busy = false;
+  final Map<String, int> portionSizes = {};
   @override
   void initState() {
     super.initState();
     load();
   }
 
+  int initialPortionSize(String place) {
+    final size = portionSizes[place] ?? 10;
+    return size >= 1 && size <= 1000 ? size : 10;
+  }
+
   Future<void> load() async {
     try {
-      final d = await personalBookRequest('commemoration');
+      final d =
+          await (widget.loader?.call() ?? personalBookRequest('commemoration'));
       if (mounted) setState(() => data = d);
     } catch (e) {
       if (mounted) setState(() => error = e);
@@ -41,25 +56,16 @@ class _State extends State<CommemorationSettingsPage> {
     setState(() => busy = true);
     final owner = appStore?.state.auth.userId;
     try {
-      final d = await personalBookRequest(
-        'commemoration',
-        method: 'PUT',
-        body: {
-          'settings': {place: selection},
-        },
-      );
-      final prefs = await SharedPreferences.getInstance();
-      for (final key
-          in prefs
-              .getKeys()
-              .where(
-                (k) =>
-                    k.startsWith('commemoration.v1.$owner.') ||
-                    k.startsWith('commemoration.morning.$owner.'),
-              )
-              .toList()) {
-        await prefs.remove(key);
-      }
+      final d = widget.saver != null
+          ? await widget.saver!(place, selection)
+          : await personalBookRequest(
+              'commemoration',
+              method: 'PUT',
+              body: {
+                'settings': {place: selection},
+              },
+            );
+      await invalidateCommemorationSnapshots(owner);
       if (mounted && owner == appStore?.state.auth.userId)
         setState(() => data = {...data!, 'settings': d['settings']});
     } catch (e) {
@@ -96,8 +102,12 @@ class _State extends State<CommemorationSettingsPage> {
   );
   Widget slot(String place, String title) {
     final selection = Map<String, dynamic>.from(data!['settings'][place]);
-    final morning = place.startsWith('morning-');
-    final kind = place == 'morning-living' ? 'living' : 'departed';
+    final morning =
+        place.startsWith('morning-') || place.startsWith('evening-');
+    final kind = place.endsWith('-living') ? 'living' : 'departed';
+    final daily = selection['daily'] is Map
+        ? Map<String, dynamic>.from(selection['daily'])
+        : null;
     final groups = <String, String>{
       for (final g in data!['groups'] as List)
         g['id'] as String: g['name'] as String,
@@ -120,16 +130,14 @@ class _State extends State<CommemorationSettingsPage> {
                 ? null
                 : (v) {
                     if (v == null) return;
-                    save(
-                      place,
-                      v.startsWith('group:')
-                          ? {
-                              'mode': 'group',
-                              'group': v.substring(6),
-                              'for': morning ? kind : 'both',
-                            }
-                          : {'mode': v},
-                    );
+                    final next = v.startsWith('group:')
+                        ? {
+                            'mode': 'group',
+                            'group': v.substring(6),
+                            'for': morning ? kind : 'both',
+                          }
+                        : {'mode': v};
+                    save(place, {...next, if (daily != null) 'daily': daily});
                   },
             items: [
               const DropdownMenuItem(value: 'none', child: Text('Без имён')),
@@ -150,6 +158,61 @@ class _State extends State<CommemorationSettingsPage> {
                 ),
             ],
           ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Плавающий список на день'),
+            subtitle: const Text(
+              'Читать по N имён, продолжая со следующего имени на следующий день. В конце списка — переход к началу.',
+            ),
+            value: daily != null,
+            onChanged: busy || selection['mode'] == 'none'
+                ? null
+                : (enabled) => save(place, {
+                    ...selection,
+                    'daily': enabled == true
+                        ? {
+                            'size': initialPortionSize(place),
+                            'start': commemorationDay(),
+                          }
+                        : null,
+                  }),
+          ),
+          if (daily != null) ...[
+            TextFormField(
+              key: ValueKey('$place:${daily['size']}:${daily['start']}'),
+              initialValue: '${daily['size']}',
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Имён в дневной порции (1–1000)',
+                helperText: 'Если имён меньше — читаются все, без повторов.',
+              ),
+              onChanged: (value) =>
+                  portionSizes[place] = int.tryParse(value) ?? 0,
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () {
+                      final size = portionSizes[place] ?? daily['size'] as int;
+                      if (size < 1 || size > 1000) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Укажите от 1 до 1000 имён.'),
+                          ),
+                        );
+                        return;
+                      }
+                      save(place, {
+                        ...selection,
+                        'daily': {'size': size, 'start': commemorationDay()},
+                      });
+                    },
+              child: const Text('Применить порцию с сегодняшнего дня'),
+            ),
+            Text(
+              'Начало цикла: ${daily['start']}. Порция меняется в полночь по Москве.',
+            ),
+          ],
           if (!morning && selection['mode'] == 'group')
             DropdownButton<String>(
               isExpanded: true,

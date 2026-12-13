@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'psalter_serial_bookmark.dart';
 import 'rule_cycle.dart';
+import 'full_book_position.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -99,6 +100,18 @@ Future<List<SavedReading>> getAllReadingProgress({DateTime? now}) async {
     }
   }
   final serial = await getPsalterSerialBookmark();
+  for (final book in await getFullBookPositions()) {
+    entries.add(
+      SavedReading(
+        'full-book:${book.offset}|${book.address.uri}',
+        ReadingProgress(
+          book.fraction,
+          DateTime.fromMillisecondsSinceEpoch(book.updatedAt),
+          name: book.title,
+        ),
+      ),
+    );
+  }
   if (serial != null) {
     entries.removeWhere((entry) => entry.id == 'psalter:serial');
     entries.add(

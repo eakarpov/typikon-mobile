@@ -1,3 +1,12 @@
+import 'pages/pomyannik_sent_page.dart';
+import 'pages/account_page.dart';
+import 'pages/priest_access_page.dart';
+import 'pages/priest_cabinet_page.dart';
+import 'pages/psalter_period_page.dart';
+import 'pages/commemoration_settings_page.dart';
+import 'dto/full_book.dart';
+import 'pages/full_book_page.dart';
+import 'pages/menology_page.dart';
 import 'package:typikon/pages/shared_note_page.dart';
 import 'package:flutter/material.dart';
 
@@ -26,6 +35,7 @@ import 'package:typikon/pages/main_page.dart';
 import 'package:typikon/pages/month_page.dart';
 import 'package:typikon/pages/months_page.dart';
 import 'package:typikon/pages/notes_page.dart';
+import 'package:typikon/pages/confession_page.dart';
 import 'package:typikon/pages/outside_page.dart';
 import 'package:typikon/pages/penticostarion_page.dart';
 import 'package:typikon/pages/pericope_page.dart';
@@ -100,22 +110,41 @@ Route<dynamic>? generateRoute(
 }) {
   final arguments = settings.arguments;
   final name = settings.name ?? "";
+  final uri = Uri.tryParse(name);
+  final bookLink = uri == null ? null : FullBookAddress.fromUri(uri);
+  if (bookLink != null) {
+    return MaterialPageRoute(builder: (_) => FullBookPage(address: bookLink));
+  }
 
   // Входящие ссылки сайта: `/reading/<id>` ведёт в тот же экран текста, что и
   // кнопки приложения, `/bible/<книга>/<глава>` — в ту же главу Библии. Путь
   // целиком становится именем маршрута, поэтому разбирается здесь, а дальше
   // дело за обычными ветками `/reading` и `/bible`.
-  if (name.startsWith('/companion/notes/') || name.startsWith('/notes/shared/')) {
+  if (name.startsWith('/companion/notes/') ||
+      name.startsWith('/notes/shared/')) {
     final token = Uri.parse(name).pathSegments.last;
     return MaterialPageRoute(builder: (_) => SharedNotePage(token: token));
   }
   if (name.startsWith('/companion?')) {
     final query = Uri.parse(name).queryParameters;
-    return MaterialPageRoute(builder: (_) => CompanionPage(
-      initialSelection: {for (final key in ['mode', 'date', 'service', 'ordo', 'variant', 'ustav', 'part', 'lang'])
-        if (query[key] != null) key: query[key]},
-      initialNodeId: query['node'],
-    ));
+    return MaterialPageRoute(
+      builder: (_) => CompanionPage(
+        initialSelection: {
+          for (final key in [
+            'mode',
+            'date',
+            'service',
+            'ordo',
+            'variant',
+            'ustav',
+            'part',
+            'lang',
+          ])
+            if (query[key] != null) key: query[key],
+        },
+        initialNodeId: query['node'],
+      ),
+    );
   }
   if (name.startsWith('/study?')) {
     final raw = Uri.parse(name).queryParameters['target'];
@@ -355,6 +384,14 @@ Route<dynamic>? generateRoute(
     case '/library/catalog':
       return MaterialPageRoute(builder: (context) => LibraryPage(context));
     case '/library':
+      if (arguments is FullBookOpen) {
+        return MaterialPageRoute(builder: (_) => FullBookPage(
+          address: arguments.address, initialOffset: arguments.offset,
+        ));
+      }
+      if (arguments is FullBookAddress) {
+        return MaterialPageRoute(builder: (_) => FullBookPage(address: arguments));
+      }
       if (arguments is String) {
         return MaterialPageRoute(
           builder: (context) {
@@ -383,6 +420,16 @@ Route<dynamic>? generateRoute(
         );
       }
       return null;
+    case '/settings/quick-access':
+      return MaterialPageRoute(
+        builder: (context) => SettingsPage(context, initialTab: 2),
+      );
+    case '/settings/commemoration':
+      return MaterialPageRoute(
+        builder: (_) => const CommemorationSettingsPage(),
+      );
+    case '/psalter/period':
+      return MaterialPageRoute(builder: (_) => const PsalterPeriodPage());
     case "/settings":
       return MaterialPageRoute(
         builder: (context) {
@@ -493,14 +540,24 @@ Route<dynamic>? generateRoute(
       return MaterialPageRoute(
         builder: (context) => PomyannikUpcomingPage(context),
       );
+    case '/pomyannik/sent':
+      return MaterialPageRoute(builder: (_) => const PomyannikSentPage());
     case "/pomyannik/zapiska":
       return MaterialPageRoute(
         builder: (context) => PomyannikNotePage(context),
       );
+    case '/account':
+      return MaterialPageRoute(builder: (_) => const AccountPage());
+    case '/priest/access':
+      return MaterialPageRoute(builder: (_) => const PriestAccessPage());
+    case '/priest':
+      return MaterialPageRoute(builder: (_) => PriestCabinetPage(initialServiceId: arguments is String ? arguments : null));
     case "/pomyannik/prinyatye":
       return MaterialPageRoute(
         builder: (context) => PomyannikPrinyatyePage(context),
       );
+    case "/confession":
+      return MaterialPageRoute(builder: (_) => const ConfessionPage());
     case "/notes":
       return MaterialPageRoute(
         builder: (context) {
@@ -513,6 +570,8 @@ Route<dynamic>? generateRoute(
           return ContactPage(context);
         },
       );
+    case "/mesyatseslov":
+      return MaterialPageRoute(builder: (_) => const MenologyPage());
     case "/day-saints":
       return MaterialPageRoute(
         builder: (context) {

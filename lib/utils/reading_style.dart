@@ -1,3 +1,4 @@
+import '../fonts/reading_fonts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_redux/flutter_redux.dart';
 
@@ -13,7 +14,8 @@ import 'service_night_palette.dart';
 /// рисует текст белым, то есть в светлой теме — белым по белому. Весь текст
 /// чтений рисуется именно через RichText.
 Color readingTextColor(BuildContext context) {
-  if (ServiceNightPalette.isActive(context)) return ServiceNightPalette.foreground;
+  if (ServiceNightPalette.isActive(context))
+    return ServiceNightPalette.foreground;
   final chosen = StoreProvider.of<AppState>(context).state.settings.fontColor;
   if (chosen != null) return chosen;
   final theme = Theme.of(context);
@@ -26,7 +28,8 @@ Color readingTextColor(BuildContext context) {
 /// не берут: они писались после прочих и повторили `Theme.of(context)` вместо
 /// настройки. Одно место лучше семи одинаковых выражений.
 Color readingBackgroundColor(BuildContext context) {
-  if (ServiceNightPalette.isActive(context)) return ServiceNightPalette.background;
+  if (ServiceNightPalette.isActive(context))
+    return ServiceNightPalette.background;
   final settings = StoreProvider.of<AppState>(context).state.settings;
   return settings.backgroundColor ?? Theme.of(context).scaffoldBackgroundColor;
 }
@@ -44,8 +47,8 @@ double readingLineHeight(BuildContext context) =>
 /// мешают больше неровного края, тот выбирает левый.
 TextAlign readingTextAlign(BuildContext context) =>
     StoreProvider.of<AppState>(context).state.settings.readingAlign == "left"
-        ? TextAlign.left
-        : TextAlign.justify;
+    ? TextAlign.left
+    : TextAlign.justify;
 
 /// Цвет ссылки в тексте чтения — сноски, названия мест, имена святых.
 ///
@@ -57,6 +60,23 @@ Color readingLinkColor(BuildContext context) {
   if (ServiceNightPalette.isActive(context)) return ServiceNightPalette.accent;
   final isLightText = readingTextColor(context).computeLuminance() > 0.5;
   return isLightText ? const Color(0xFF82B1FF) : const Color(0xFF1565C0);
+}
+
+/// Киноварь не зависит от зелёного акцентного цвета интерфейса.
+/// Оттенок выбирается по фону чтения, включая ручной выбор читателя.
+Color readingRubricColor(BuildContext context) {
+  if (ServiceNightPalette.isActive(context)) return ServiceNightPalette.accent;
+  const darkRed = Color(0xFFB71C1C);
+  const lightRed = Color(0xFFFF8A80);
+  final background = readingBackgroundColor(context).computeLuminance();
+  double contrast(Color color) {
+    final ink = color.computeLuminance();
+    return ink > background
+        ? (ink + 0.05) / (background + 0.05)
+        : (background + 0.05) / (ink + 0.05);
+  }
+
+  return contrast(darkRed) >= contrast(lightRed) ? darkRed : lightRed;
 }
 
 /// Размер текста чтений, выбранный читателем.
@@ -81,7 +101,11 @@ TextStyle readingTextStyle(
   bool italic = false,
 }) {
   return TextStyle(
-    fontFamily: churchSlavonic ? "Monomakh" : "OldStandard",
+    fontFamily: readingFontFamily(
+      context,
+      churchSlavonic ? "Monomakh" : "OldStandard",
+    ),
+    fontFamilyFallback: readingFontFallbacks,
     fontSize: readingFontSize(context),
     height: readingLineHeight(context),
     color: readingTextColor(context),
@@ -101,11 +125,13 @@ class ReadingText extends StatelessWidget {
     super.key,
     this.churchSlavonic = false,
     this.italic = false,
+    this.rubric = false,
   });
 
   final String text;
   final bool churchSlavonic;
   final bool italic;
+  final bool rubric;
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +148,10 @@ class ReadingText extends StatelessWidget {
     return Text(
       presentScript(text, source, setting),
       textAlign: readingTextAlign(context),
-      style: style.copyWith(fontFamily: presentFont(style.fontFamily!, source, setting)),
+      style: style.copyWith(
+        color: rubric ? readingRubricColor(context) : style.color,
+        fontFamily: presentFont(style.fontFamily!, source, setting),
+      ),
     );
   }
 }
@@ -131,8 +160,8 @@ class ReadingText extends StatelessWidget {
 /// её ждёт таблица стилей разметки.
 WrapAlignment readingWrapAlignment(BuildContext context) =>
     readingTextAlign(context) == TextAlign.left
-        ? WrapAlignment.start
-        : WrapAlignment.spaceBetween;
+    ? WrapAlignment.start
+    : WrapAlignment.spaceBetween;
 
 /// Колонка чтения заданной читателем ширины.
 ///
@@ -145,8 +174,9 @@ class ReadingColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final measure =
-        StoreProvider.of<AppState>(context).state.settings.readingMeasure;
+    final measure = StoreProvider.of<AppState>(
+      context,
+    ).state.settings.readingMeasure;
     if (measure == null) return child;
 
     return Center(

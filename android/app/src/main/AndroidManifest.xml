@@ -28,7 +28,7 @@
     </queries>
    <application
         tools:replace="android:label"
-        android:label="typikon"
+        android:label="Уставные чтения"
         android:name="${applicationName}"
         android:networkSecurityConfig="@xml/network_security_config"
         android:fullBackupContent="@xml/backup_rules"

@@ -1,4 +1,5 @@
 import 'package:typikon/dto/pericope.dart';
+import 'day_reading_details.dart';
 
 export 'package:typikon/dto/pericope.dart';
 
@@ -21,6 +22,8 @@ class CalendarDayPartItem {
   /// страница полного текста подсвечивает, где чтение начинается и кончается.
   final List<PericopeRange> ranges;
   final bool isPericope;
+  final Pericope? pericope;
+  final DayReadingDetails details;
 
   const CalendarDayPartItem({
     required this.name,
@@ -33,13 +36,23 @@ class CalendarDayPartItem {
     required this.verses,
     this.ranges = const [],
     required this.isPericope,
+    this.pericope,
+    this.details = const DayReadingDetails(),
   });
 
+  bool get isVisible => isPericope || (id?.isNotEmpty ?? false) || name.isNotEmpty ||
+      content.isNotEmpty || description.isNotEmpty || details.assignment != null ||
+      details.continuous != null;
+
+  String get title => details.continuous?.title ??
+      (name.isNotEmpty ? name : (description.isNotEmpty ? description : 'Чтение'));
+
   factory CalendarDayPartItem.fromJson(Map<String, dynamic> json) {
-    var text = json["text"];
+    final text = json['text'] is Map ? json['text'] as Map : null;
     var cite = json["cite"] ?? "";
     var description = json["description"] ?? "";
     final pericope = Pericope.fromJson(json["pericope"]);
+    final details = DayReadingDetails.fromJson(json);
     if (pericope != null) {
       return CalendarDayPartItem(
         name: pericope.label,
@@ -57,6 +70,8 @@ class CalendarDayPartItem {
         verses: pericope.verses.isEmpty ? null : pericope.verses,
         ranges: pericope.ranges,
         isPericope: true,
+        pericope: pericope,
+        details: details,
       );
     }
     return CalendarDayPartItem(
@@ -75,6 +90,7 @@ class CalendarDayPartItem {
       verses: null,
       ranges: const [],
       isPericope: false,
+      details: details,
     );
   }
 }
@@ -194,6 +210,11 @@ class CalendarDay {
   final List<CalendarSection> readings;
 
   final DayMemories memories;
+  final String? readingUstav;
+
+  Map<String, List<Pericope>> get memoryReadings => readingsByMemory(
+    readings.expand((section) => section.items.map((item) => (item.details.assignment, item.pericope))),
+  );
 
   const CalendarDay({
     required this.name,
@@ -220,6 +241,7 @@ class CalendarDay {
     required this.apostleLiturgy,
     required this.gospelLiturgy,
     required this.memories,
+    this.readingUstav,
   });
 
   /// Все места службы одним списком — для обхода, а не для показа. Порядок тот
@@ -251,11 +273,12 @@ class CalendarDay {
   /// текст нередко стоит сразу в нескольких местах.
   List<String> get textIds {
     final seen = <String>{};
-    for (final part in parts) {
-      for (final item in part?.items ?? const <CalendarDayPartItem>[]) {
-        final id = item.id;
-        if (id != null && id.isNotEmpty) seen.add(id);
-      }
+    final items = readings.isEmpty
+        ? parts.expand((part) => part?.items ?? const <CalendarDayPartItem>[])
+        : readings.expand((section) => section.items);
+    for (final item in items) {
+      final id = item.id;
+      if (id != null && id.isNotEmpty) seen.add(id);
     }
     return seen.toList();
   }
@@ -294,6 +317,7 @@ class CalendarDay {
               .toList()
           : _sectionsFromSlots(day),
       memories: DayMemories.fromJson(json["memories"]),
+      readingUstav: json['readingUstav'] is String ? json['readingUstav'] : null,
     );
   }
 

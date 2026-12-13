@@ -1,3 +1,8 @@
+import '../dto/note_quota.dart';
+import 'dart:convert';
+import 'dart:math';
+import '../components/note_submission_status.dart';
+import '../dto/priest.dart';
 import 'package:flutter/material.dart';
 
 import '../apiMapper/pomyannik.dart';
@@ -19,7 +24,16 @@ import '../utils/pomyannik_labels.dart';
 /// на словаре личных имён и склонении по схеме — ни того, ни другого на телефоне
 /// нет, и подделать это здесь нечем.
 class PomyannikNotePage extends StatefulWidget {
-  const PomyannikNotePage(context, {super.key});
+  const PomyannikNotePage(
+    BuildContext? context, {
+    super.key,
+    this.vocabularyLoader = getVocabulary,
+    this.personsLoader,
+    this.quotaLoader = getNoteQuota,
+  });
+  final Future<NoteQuota> Function() quotaLoader;
+  final Future<Vocabulary> Function() vocabularyLoader;
+  final Future<List<Person>> Function()? personsLoader;
 
   @override
   State<PomyannikNotePage> createState() => _PomyannikNotePageState();
@@ -37,14 +51,70 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
   bool _loading = true;
   bool _building = false;
   bool _sending = false;
+  String? _submissionId, _submissionFingerprint;
   NoteSheet? _sheet;
+  NoteQuota? _quota;
+  Object? _quotaError;
   String? _refusal;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadQuota();
   }
+
+  Future<void> _loadQuota() async {
+    try {
+      final quota = await widget.quotaLoader();
+      if (mounted) {
+        setState(() {
+          _quota = quota;
+          _quotaError = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _quotaError = e);
+    }
+  }
+
+  bool get _overQuota => _quota?.exceeds(_chosen.length) ?? false;
+
+  Widget _quotaView() => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_quota case final quota?) ...[
+          Text(
+            'За неделю подано имён: ${quota.used} из ${quota.namesLimit}. '
+            'Осталось: ${quota.remaining}.',
+          ),
+          Text('Сброс лимита: ${quota.resetLabel}.'),
+          if (_overQuota)
+            Text(
+              'Недельный лимит превышен: с этой запиской получится '
+              '${quota.used + _chosen.length} из ${quota.namesLimit} имён. '
+              'Уменьшите записку или дождитесь сброса.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ] else if (_quotaError != null) ...[
+          const Text(
+            'Не удалось загрузить недельный лимит. Перед подачей нужна проверка.',
+          ),
+          TextButton(
+            onPressed: _loadQuota,
+            child: const Text('Повторить проверку'),
+          ),
+        ] else
+          const Text('Проверяем недельный лимит…'),
+      ],
+    ),
+  );
+
+  List<NoteKindInfo> get _availableKinds => _vocabulary.noteKinds
+      .where((kind) => priestServiceLabels.containsKey(kind.key))
+      .toList();
 
   Future<void> _load() async {
     setState(() {
@@ -53,17 +123,26 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
     });
 
     try {
-      final vocabulary = await getVocabulary();
+      final vocabulary = await widget.vocabularyLoader();
       // Оба разворота сразу: вид поминовения ещё не выбран, и прятать половину
       // помянника до выбора незачем.
-      final alive = await getPersons(kind: living, offset: 0);
-      final reposed = await getPersons(kind: departed, offset: 0);
+      final List<Person> persons;
+      if (widget.personsLoader != null) {
+        persons = await widget.personsLoader!();
+      } else {
+        final alive = await getPersons(kind: living, offset: 0);
+        final reposed = await getPersons(kind: departed, offset: 0);
+        persons = [...alive.items, ...reposed.items];
+      }
       if (!mounted) return;
 
       setState(() {
         _vocabulary = vocabulary;
-        _persons = [...alive.items, ...reposed.items];
-        _kind ??= vocabulary.noteKinds.isEmpty ? null : vocabulary.noteKinds.first;
+        _persons = persons;
+        final kinds = _availableKinds;
+        if (_kind == null || !kinds.any((kind) => kind.key == _kind!.key)) {
+          _kind = kinds.firstOrNull;
+        }
         _loading = false;
       });
     } catch (e) {
@@ -98,7 +177,11 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
       // Отказ проверки — это ответ сервера словами: «панихида — заупокойное
       // поминовение, живых в него не вписывают: Николай». Его и показываем, а не
       // своё «не удалось».
-      if (mounted) setState(() => _refusal = failureMessage(e, "записку собрать не вышло"));
+      if (mounted) {
+        setState(
+          () => _refusal = failureMessage(e, "записку собрать не вышло"),
+        );
+      }
     } finally {
       if (mounted) setState(() => _building = false);
     }
@@ -108,7 +191,10 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Записка", style: TextStyle(fontFamily: "OldStandard")),
+        title: const Text(
+          "Записка",
+          style: TextStyle(fontFamily: "OldStandard"),
+        ),
         actions: [
           if (_sheet != null)
             IconButton(
@@ -116,12 +202,16 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
               // или не стоит. Прежде здесь было наоборот — «плюс», когда крест
               // уже надписан, — и читалось как «добавить ещё».
               tooltip: _cross ? "Печатать без креста" : "Надписать крестом",
-              icon: Icon(_cross ? Icons.check_box_outlined : Icons.check_box_outline_blank),
+              icon: Icon(
+                _cross
+                    ? Icons.check_box_outlined
+                    : Icons.check_box_outline_blank,
+              ),
               onPressed: () => setState(() => _cross = !_cross),
             ),
         ],
       ),
-      body: Container(
+      body: Material(
         color: Theme.of(context).scaffoldBackgroundColor,
         child: _body(),
       ),
@@ -138,7 +228,8 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
   Widget _body() {
     if (_error is SessionExpiredException) {
       return const SignInNeeded(
-        message: "Записка собирается из вашего помянника — для этого нужен вход.",
+        message:
+            "Записка собирается из вашего помянника — для этого нужен вход.",
       );
     }
     if (_error != null) {
@@ -160,6 +251,7 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
     return ListView(
       padding: const EdgeInsets.all(16.0),
       children: [
+        _quotaView(),
         NoteSheetView(sheet: sheet, vocabulary: _vocabulary, cross: _cross),
         NoteSheetCaveats(sheet: sheet, vocabulary: _vocabulary),
         if (sheet.span != null)
@@ -176,14 +268,18 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: _sending ? null : () => setState(() => _sheet = null),
+                onPressed: _sending
+                    ? null
+                    : () => setState(() => _sheet = null),
                 child: const Text("Изменить"),
               ),
             ),
             const SizedBox(width: 12.0),
             Expanded(
               child: FilledButton(
-                onPressed: _sending ? null : _send,
+                onPressed: _sending || _overQuota || _quota == null
+                    ? null
+                    : _send,
                 child: Text(_sending ? "…" : "Подать"),
               ),
             ),
@@ -191,9 +287,8 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
         ),
         const SizedBox(height: 12.0),
         Text(
-          "Подают по коду-приглашению, какой священник раздаёт сам — ссылкой, объявлением на "
-          "стенде. Храма тут нет вовсе: оплат у нас нет, и записку принимает священник, а не "
-          "храм, и отвечает за неё он сам.",
+          "Разовую записку можно подать в общую очередь или по коду иерея. "
+          "Дата появится после назначения службы. Пожертвование добровольное.",
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -207,26 +302,105 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
   /// значила бы ничего.
   Future<void> _send() async {
     final kind = _kind;
-    if (kind == null) return;
+    if (kind == null || _sending) return;
+    // Recheck after a long-open screen or submission from another device.
+    setState(() => _sending = true);
+    try {
+      final quota = await widget.quotaLoader();
+      if (!mounted) return;
+      setState(() {
+        _quota = quota;
+        _quotaError = null;
+      });
+      if (quota.exceeds(_chosen.length)) return;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _quota = null;
+          _quotaError = e;
+        });
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+    if (!mounted) return;
 
-    final code = await showDialog<String>(
-      context: context,
-      builder: (context) => const _AskCode(),
-    );
-    if (code == null || code.trim().isEmpty) return;
+    bool queue = false;
+    if (priestServiceLabels.containsKey(kind.key)) {
+      final destination = await showModalBottomSheet<bool>(
+        context: context,
+        builder: (context) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: const Text('В общую очередь'),
+                subtitle: const Text('На ближайшую доступную службу'),
+                onTap: () => Navigator.pop(context, true),
+              ),
+              ListTile(
+                title: const Text('По коду иерея'),
+                subtitle: const Text('Подать конкретному священнику'),
+                onTap: () => Navigator.pop(context, false),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (destination == null || !mounted) return;
+      queue = destination;
+    }
+    String? code;
+    if (!queue) {
+      code = await showDialog<String>(
+        context: context,
+        builder: (context) => const _AskCode(),
+      );
+      if (code == null || code.trim().isEmpty || !mounted) return;
+    }
 
+    final ids = _chosen.toList()..sort();
+    final fingerprint = jsonEncode([kind.key, ids, queue, code?.trim()]);
+    if (_submissionFingerprint != fingerprint) {
+      final random = Random.secure();
+      _submissionId = List.generate(
+        16,
+        (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+      _submissionFingerprint = fingerprint;
+    }
     setState(() {
       _sending = true;
       _refusal = null;
     });
 
     try {
-      await sendNote(kind.key, _chosen.toList(), code: code.trim());
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Записка подана")),
+      final note = await sendNote(
+        kind.key,
+        _chosen.toList(),
+        code: code?.trim(),
+        queue: queue,
+        requestId: _submissionId,
       );
-      Navigator.pop(context);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('Записка подана'),
+          content: SingleChildScrollView(
+            child: NoteSubmissionStatus(note: note),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Готово'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) Navigator.pop(context);
     } on SessionExpiredException {
       if (mounted) setState(() => _error = const SessionExpiredException());
     } catch (e) {
@@ -235,6 +409,8 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
       if (!mounted) return;
       final said = failureMessage(e, "записка не подана");
       setState(() => _refusal = said);
+      await _loadQuota();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(said)));
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -242,18 +418,24 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
   }
 
   Widget _chooser() {
-    final kinds = _vocabulary.noteKinds;
+    final kinds = _availableKinds;
     final limit = _vocabulary.limits.maxNamesInNote;
 
     return ListView(
       children: [
+        _quotaView(),
         Padding(
           padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 0.0),
           child: DropdownButtonFormField<String>(
             initialValue: _kind?.key,
             decoration: const InputDecoration(labelText: "Что совершается"),
             items: kinds
-                .map((kind) => DropdownMenuItem(value: kind.key, child: Text(kind.label)))
+                .map(
+                  (kind) => DropdownMenuItem(
+                    value: kind.key,
+                    child: Text(kind.label),
+                  ),
+                )
                 .toList(),
             onChanged: (value) => setState(() {
               _kind = kinds.firstWhere((kind) => kind.key == value);
@@ -270,7 +452,10 @@ class _PomyannikNotePageState extends State<PomyannikNotePage> {
         if ((_kind?.note ?? "").isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16.0, 6.0, 16.0, 0.0),
-            child: Text(_kind!.note, style: Theme.of(context).textTheme.bodySmall),
+            child: Text(
+              _kind!.note,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
         if (_refusal != null)
           Padding(
@@ -345,7 +530,10 @@ class _AskCodeState extends State<_AskCode> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text("Кому подать", style: TextStyle(fontFamily: "OldStandard")),
+      title: const Text(
+        "Кому подать",
+        style: TextStyle(fontFamily: "OldStandard"),
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -364,7 +552,10 @@ class _AskCodeState extends State<_AskCode> {
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text("Отмена")),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text("Отмена"),
+        ),
         TextButton(
           onPressed: () => Navigator.pop(context, _code.text),
           child: const Text("Подать"),

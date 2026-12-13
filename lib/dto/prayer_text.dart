@@ -14,12 +14,14 @@ class NamedPrayer {
   final String id;
   final String? title;
   final String text;
+  final List<String> italic;
 
   const NamedPrayer({
     this.forKind = "departed",
     this.id = "",
     this.title,
     this.text = "",
+    this.italic = const [],
   });
 
   factory NamedPrayer.fromJson(Map<String, dynamic> json) => NamedPrayer(
@@ -27,6 +29,9 @@ class NamedPrayer {
     id: json["id"] is String ? json["id"] as String : "",
     title: json["title"] is String ? json["title"] as String : null,
     text: json["text"] is String ? json["text"] as String : "",
+    italic: json["italic"] is List
+        ? (json["italic"] as List).whereType<String>().toList()
+        : const [],
   );
 
   Map<String, dynamic> toJson() => {
@@ -34,6 +39,7 @@ class NamedPrayer {
     "id": id,
     if (title != null) "title": title,
     "text": text,
+    if (italic.isNotEmpty) "italic": italic,
   };
 }
 

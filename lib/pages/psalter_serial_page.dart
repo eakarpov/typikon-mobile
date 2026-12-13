@@ -406,6 +406,8 @@ class _PsalterSerialPageState extends State<PsalterSerialPage>
                   (statia.lastVerse ?? verses.last.verse) == verses[i].verse,
             ),
           ),
+          lastSlava:
+              endsKathisma(chapter) && verses[i].verse == verses.last.verse,
           showNotice: true,
           onRetry: _refreshPrayers,
         ),
@@ -416,7 +418,8 @@ class _PsalterSerialPageState extends State<PsalterSerialPage>
       if (prayers == null) {
         reading.add(const ReadingText(psalterDoxology, churchSlavonic: true));
       }
-      reading.add(const ReadingText(kathismaEnd, churchSlavonic: true));
+      if (prayers == null)
+        reading.add(const ReadingText(kathismaEnd, churchSlavonic: true));
       final number = kathismaRanges.entries
           .firstWhere((e) => e.value.$2 == chapter)
           .key;

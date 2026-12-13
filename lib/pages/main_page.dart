@@ -1,3 +1,4 @@
+import '../components/quick_access_block.dart';
 import 'package:typikon/apiMapper/version.dart';
 import 'package:typikon/dto/version.dart';
 import 'package:typikon/utils/app_version.dart';
@@ -24,7 +25,8 @@ import '../utils/selected_day.dart';
 import '../components/continue_reading.dart';
 import '../components/trapeza_line.dart';
 import '../store/reading_progress.dart';
-import '../utils/bible_route.dart';
+import '../components/day_reading.dart';
+import '../components/day_offline_button.dart';
 import '../utils/route_observer.dart';
 import '../components/drawer_menu_sections.dart';
 
@@ -252,64 +254,46 @@ class _MainPageState extends State<MainPage>
     Navigator.pushNamed(context, "/calculator");
   }
 
-  /// Куда ведёт строка дневного чтения.
-  ///
-  /// `null` — вести некуда, и тогда строка не нажимается вовсе. Это не редкость:
-  /// зачало без книги канона приезжает из дневных ответов, что лежат в кэше
-  /// сутками, а вести его в текст нельзя — идентификатор зачала указывает на
-  /// книгу Библии, которой в коллекции текстов больше нет.
   VoidCallback? _openItem(BuildContext context, CalendarDayPartItem item) {
-    if (item.isPericope) {
-      if (item.bookSlug == null || item.ranges.isEmpty) return null;
-      return () => Navigator.pushNamed(
-            context,
-            "/bible",
-            arguments: bibleRouteArgument(
-              item.bookSlug!,
-              chapter: item.ranges.first.chapterFrom,
-              ranges: item.ranges,
-            ),
-          );
+    if (item.pericope case final pericope?) {
+      return () => openDayPericope(context, pericope);
     }
-
+    if (item.details.continuous case final reading?) {
+      return () => openContinuousReading(context, reading);
+    }
     final id = item.id;
-    if (id == null) return null;
-    return () => Navigator.pushNamed(context, "/reading", arguments: id);
+    if (id == null || id.isEmpty) return null;
+    return () => Navigator.pushNamed(context, '/reading', arguments: id);
   }
 
-  Widget renderItem(BuildContext context, List<CalendarDayPartItem> list, String title) {
-    const titleStyle = const TextStyle(
-      fontWeight: FontWeight.bold,
-      color:  Colors.red,
-    );
+  Widget renderItem(
+    BuildContext context,
+    List<CalendarDayPartItem> list,
+    String title,
+    Map<String, List<Pericope>> memoryReadings,
+  ) {
+    final items = list.where((item) => item.isVisible).toList();
+    if (items.isEmpty) return const SizedBox.shrink();
+    const titleStyle = TextStyle(fontWeight: FontWeight.bold, color: Colors.red);
     return Column(
-          children: [
-            Text(title, style: titleStyle),
-            Container(
-              child: ListView.builder(
-                shrinkWrap: true,
-                scrollDirection: Axis.vertical,
-                itemCount: list.length,
-                physics: new NeverScrollableScrollPhysics(),
-                itemBuilder: (context, index) {
-                  final item = list[index];
-                  return Container(
-                    child: ListTile(
-                      title: Text(
-                        item.name,
-                        style: TextStyle(fontFamily: "OldStandard", color: Colors.red),
-                      ),
-                      // Зачало ведёт в раздел Библии, обычное чтение — в текст.
-                      // Прежде и то и другое шло в "/reading", и для зачал это
-                      // был путь в пустой ответ: их идентификатор указывает на
-                      // книгу Библии, которой в коллекции текстов больше нет.
-                      onTap: _openItem(context, item),
-                    ),
-                  );
-                },
-              ),
+      children: [
+        Text(title, style: titleStyle),
+        for (final item in items)
+          ListTile(
+            title: Text(
+              item.title,
+              style: const TextStyle(fontFamily: 'OldStandard', color: Colors.red),
             ),
-          ],
+            subtitle: DayReadingInfo(
+              details: item.details,
+              memoryReadings: memoryReadings,
+              title: item.title,
+              description: item.description,
+              cite: item.cite,
+            ),
+            onTap: _openItem(context, item),
+          ),
+      ],
     );
   }
 
@@ -376,6 +360,8 @@ class _MainPageState extends State<MainPage>
                 // под новой датой стояли бы чтения вчерашнего дня.
                 if (future.connectionState == ConnectionState.done && future.hasData) {
                   CalendarDay? calendarDay = future.data?.day;
+                  final memoryReadings = calendarDay?.memoryReadings ??
+                      const <String, List<Pericope>>{};
                   // Может не прийти: отказ этого списка главную больше не
                   // гасит (см. apiMapper/common.dart).
                   final ReadingList? list2 = future.data?.lastTexts;
@@ -385,23 +371,7 @@ class _MainPageState extends State<MainPage>
                   SingleChildScrollView(
                     child: Column(
                   children: <Widget>[
-                    Padding(
-                      padding: EdgeInsets.all(10.0),
-                      child: Column(
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(0.0, 0.0, 0.0, 12.0),
-                            child: Text(
-                              "Добро пожаловать",
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          Text("В данный момент доступна библиотека книг и текстов, подборка чтений по дням Цветной Триоди, "
-                              "календарные чтения на каждый день года, поиск по названию текста, "
-                              "а также просмотр памятей на день. Ждите новых обновлений!", textAlign: TextAlign.justify,),
-                        ],
-                      ),
-                    ),
+                    const QuickAccessBlock(),
                     TextButton(
                       onPressed: onGoToCalculator,
                       child: Text("Собранные чтения дня наряду"),
@@ -427,13 +397,23 @@ class _MainPageState extends State<MainPage>
                       padding: EdgeInsets.symmetric(horizontal: 10.0),
                       child: DayMemoriesView(memories: calendarDay.memories),
                     ),
+                    if (calendarDay != null)
+                      TextButton(
+                        onPressed: () => Navigator.pushNamed(context, '/ordo'),
+                        child: const Text('Служба дня →'),
+                      ),
+                    if (calendarDay != null)
+                      DayOfflineButton(date: SelectedDay.keyOf(selectedDay), onSaved: reloadSelectedDay),
                     // Места службы приходят с сервера — списком, с готовыми
                     // подписями и в порядке хода службы. Прежде здесь стоял
                     // двадцать один повтор с зашитыми названиями: третья копия
                     // того же перечня в приложении. Две первые уже однажды
                     // разошлись, и Великий пяток потерял два чтения.
-                    ...?calendarDay?.readings.map((section) =>
-                        renderItem(context, section.items, section.title)),
+                    ...?calendarDay?.readings.map(
+                      (section) => renderItem(
+                        context, section.items, section.title, memoryReadings,
+                      ),
+                    ),
                   ],
                   ),
                   ),

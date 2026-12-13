@@ -1,3 +1,6 @@
+import 'psalter_book_prayers_page.dart';
+import 'psalter_period_page.dart';
+import '../components/psalter_book_prayers.dart';
 import 'commemoration_settings_page.dart';
 import 'package:flutter/material.dart';
 
@@ -107,9 +110,9 @@ class _PsalterPageState extends State<PsalterPage> {
         children: <Widget>[
           ListTile(
             leading: const Icon(Icons.favorite_outline),
-            title: const Text("Заупокойные молитвы после кафизмы"),
+            title: const Text("С тропарями и молитвами"),
             subtitle: const Text(
-              "Имена на славах — по настройкам чтения; тропари и молитва об усопших после кафизмы",
+              "Тропари и молитвы после каждой кафизмы; имена на славах — по настройкам чтения",
             ),
             trailing: Switch(value: _departedMode, onChanged: _setDepartedMode),
           ),
@@ -119,6 +122,17 @@ class _PsalterPageState extends State<PsalterPage> {
               title: const Text("Сегодня по уставу"),
               subtitle: Text(today.label),
             ),
+          ListTile(
+            leading: const Icon(Icons.menu_book_outlined),
+            title: const Text(psalterBeforeTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const PsalterBookPrayersPage(before: true),
+              ),
+            ),
+          ),
           for (final number in kathismaRanges.keys)
             _kathismaTile(number, today),
           const Divider(height: 1),
@@ -129,7 +143,30 @@ class _PsalterPageState extends State<PsalterPage> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _openKathisma(psalm151),
           ),
+          ListTile(
+            leading: const Icon(Icons.menu_book_outlined),
+            title: const Text(psalterAfterTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const PsalterBookPrayersPage(before: false),
+              ),
+            ),
+          ),
           const Divider(height: 1),
+          ListTile(
+            title: const Text('Псалтирь за период'),
+            subtitle: const Text(
+              'Чтение по соглашению · своя стартовая кафизма · напоминания',
+            ),
+            leading: const Icon(Icons.date_range),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const PsalterPeriodPage()),
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.play_circle_outline),
             title: const Text("Подряд"),
@@ -144,7 +181,7 @@ class _PsalterPageState extends State<PsalterPage> {
           ListTile(
             title: const Text('Имена при чтении'),
             subtitle: const Text(
-              'Выбор групп для каждой славы и утренних молитв',
+              'Выбор групп и дневных порций для слав, утренних и вечерних молитв',
             ),
             leading: const Icon(Icons.tune),
             onTap: () => Navigator.push(

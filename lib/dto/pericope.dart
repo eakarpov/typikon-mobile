@@ -8,11 +8,13 @@ class PericopeVerse {
   final int chapter;
   final int verse;
   final String content;
+  final String? bookSlug;
 
   const PericopeVerse({
     required this.chapter,
     required this.verse,
     required this.content,
+    this.bookSlug,
   });
 
   static int _asInt(dynamic value) =>
@@ -23,6 +25,7 @@ class PericopeVerse {
       chapter: _asInt(json["chapter"]),
       verse: _asInt(json["verse"]),
       content: json["content"] ?? "",
+      bookSlug: json['bookSlug'] is String ? json['bookSlug'] : null,
     );
   }
 }
@@ -67,6 +70,13 @@ class PericopeRange {
 }
 
 /// Ссылка на зачало вместе с уже резолвленными стихами.
+class PericopePassage {
+  final String bookSlug;
+  final List<PericopeRange> ranges;
+
+  const PericopePassage(this.bookSlug, this.ranges);
+}
+
 class Pericope {
   final String? id;
   final String? source; // "gospel" | "apostle" | "paremia"
@@ -87,6 +97,8 @@ class Pericope {
   final String? textName;
   final List<PericopeRange> ranges;
   final List<PericopeVerse> verses;
+  final List<PericopePassage> passages;
+  final String? requestedLang, resolvedLang, versification;
 
   const Pericope({
     required this.id,
@@ -97,12 +109,25 @@ class Pericope {
     required this.textName,
     required this.ranges,
     required this.verses,
+    this.passages = const [],
+    this.requestedLang,
+    this.resolvedLang,
+    this.versification,
   });
+
+  List<PericopePassage> get targets {
+    if (passages.isNotEmpty) return passages;
+    final book = bookSlug;
+    return book != null && book.isNotEmpty && ranges.isNotEmpty
+        ? [PericopePassage(book, ranges)]
+        : const [];
+  }
 
   static Pericope? fromJson(dynamic json) {
     if (json is! Map<String, dynamic>) return null;
     final rawRanges = json["ranges"];
     final rawVerses = json["verses"];
+    final rawPassages = json['passages'];
     return Pericope(
       id: json["id"] ?? json["_id"],
       source: json["source"],
@@ -110,14 +135,26 @@ class Pericope {
       bookSlug: json["bookSlug"],
       textId: json["textId"],
       textName: json["textName"],
-      ranges: rawRanges is List
-          ? rawRanges.map<PericopeRange>((r) => PericopeRange.fromJson(r)).toList()
-          : const [],
+      ranges: _ranges(rawRanges),
       verses: rawVerses is List
-          ? rawVerses.map<PericopeVerse>((v) => PericopeVerse.fromJson(v)).toList()
+          ? rawVerses.whereType<Map<String, dynamic>>().map(PericopeVerse.fromJson).toList()
           : const [],
+      passages: rawPassages is List
+          ? [
+              for (final entry in rawPassages.whereType<Map>())
+                if (entry['bookSlug'] case final String book when book.isNotEmpty)
+                  PericopePassage(book, _ranges(entry['ranges'])),
+            ].where((part) => part.ranges.isNotEmpty).toList()
+          : const [],
+      requestedLang: json['requestedLang'] is String ? json['requestedLang'] : null,
+      resolvedLang: json['resolvedLang'] is String ? json['resolvedLang'] : null,
+      versification: json['versification'] is String ? json['versification'] : null,
     );
   }
+
+  static List<PericopeRange> _ranges(dynamic raw) => raw is List
+      ? raw.whereType<Map<String, dynamic>>().map(PericopeRange.fromJson).toList()
+      : const [];
 }
 
 /// Зачало в указателе — то же зачало, но взятое само по себе, а не в службе.
